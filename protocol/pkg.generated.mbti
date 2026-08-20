@@ -8,6 +8,8 @@ import {
 // Values
 pub fn decode_header(BytesView) -> Result[Header, DecodeError]
 
+pub fn decode_message(BytesView) -> Result[Message, DecodeError]
+
 pub fn decode_message_type(UInt) -> Result[(Method, MessageClass), MessageTypeError]
 
 pub fn encode_header(Header) -> Result[Bytes, EncodeError]
@@ -60,6 +62,13 @@ pub fn Header::body_length(Self) -> Int
 pub fn Header::message_class(Self) -> MessageClass
 pub fn Header::stun_method(Self) -> Method
 pub fn Header::transaction_id(Self) -> TransactionId
+
+pub struct Message {
+  header : Header
+  attributes : ReadOnlyArray[AttributeFrame]
+} derive(Eq, @debug.Debug)
+pub fn Message::attributes(Self) -> ReadOnlyArray[AttributeFrame]
+pub fn Message::header(Self) -> Header
 
 pub(all) enum MessageClass {
   Request
