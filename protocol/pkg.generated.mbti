@@ -2,6 +2,11 @@
 package "Camilotk/stuntmaster/protocol"
 
 // Values
+pub let header_size : Int
+
+pub let magic_cookie : UInt
+
+pub let transaction_id_size : Int
 
 // Errors
 

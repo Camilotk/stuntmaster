@@ -3,3 +3,12 @@ pub struct ProtocolPackage {}
 
 ///|
 let _protocol_package : ProtocolPackage = ProtocolPackage::{  }
+
+///|
+pub let header_size = 20
+
+///|
+pub let transaction_id_size = 12
+
+///|
+pub let magic_cookie : UInt = 0x2112A442U
