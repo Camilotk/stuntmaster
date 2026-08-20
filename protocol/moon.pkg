@@ -1,7 +1,9 @@
 import {
+  "moonbitlang/core/array",
   "moonbitlang/core/byte",
   "moonbitlang/core/bytes",
   "moonbitlang/core/debug",
+  "moonbitlang/core/uint",
 }
 
 import {

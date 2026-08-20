@@ -1,6 +1,7 @@
 ///|
 enum WireError {
   InsufficientBytes
+  ValueOutOfRange
 } derive(Eq, @debug.Debug)
 
 ///|
@@ -25,5 +26,41 @@ fn read_u32(input : BytesView, offset : Int) -> Result[UInt, WireError] {
       (input[offset + 2].to_uint() << 8) |
       input[offset + 3].to_uint(),
     )
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn write_u16(
+  output : FixedArray[Byte],
+  offset : Int,
+  value : UInt,
+) -> Result[Unit, WireError] {
+  if value > 0xFFFFU {
+    Err(ValueOutOfRange)
+  } else if offset < 0 || offset > output.length() - 2 {
+    Err(InsufficientBytes)
+  } else {
+    output[offset] = (value >> 8).to_byte()
+    output[offset + 1] = value.to_byte()
+    Ok(())
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn write_u32(
+  output : FixedArray[Byte],
+  offset : Int,
+  value : UInt,
+) -> Result[Unit, WireError] {
+  if offset < 0 || offset > output.length() - 4 {
+    Err(InsufficientBytes)
+  } else {
+    output[offset] = (value >> 24).to_byte()
+    output[offset + 1] = (value >> 16).to_byte()
+    output[offset + 2] = (value >> 8).to_byte()
+    output[offset + 3] = value.to_byte()
+    Ok(())
   }
 }
