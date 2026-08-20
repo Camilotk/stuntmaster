@@ -48,6 +48,8 @@ pub(all) enum TransactionIdError {
   InvalidLength
 } derive(Eq, @debug.Debug)
 
+type WireError derive(Eq, @debug.Debug)
+
 // Type aliases
 
 // Traits
