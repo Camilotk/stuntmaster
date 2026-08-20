@@ -22,6 +22,9 @@ pub(all) enum DecodeError {
 pub(all) enum EncodeError {
   InvalidMessageType(MessageTypeError)
   InvalidBodyLength
+  AttributeTypeOutOfRange
+  AttributeValueTooLong
+  MessageTooLarge
 } derive(Eq, @debug.Debug)
 
 ///|

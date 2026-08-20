@@ -32,3 +32,51 @@ test "generic message decoding rejects malformed bodies" {
     Err(@protocol.TruncatedAttributeValue),
   )
 }
+
+///|
+test "generic messages encode byte exactly and round trip" {
+  let transaction_id = @protocol.TransactionId::from_bytes(
+    b"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B",
+  ).unwrap()
+  let attributes = [
+    @protocol.AttributeFrame::new(0x0001U, b"\xAA"[:]).unwrap(),
+    @protocol.AttributeFrame::new(0x8022U, b"\x01\x02\x03\x04"[:]).unwrap(),
+  ]
+  let message = @protocol.Message::new(
+    @protocol.Binding,
+    @protocol.Request,
+    transaction_id,
+    attributes[:],
+  ).unwrap()
+  let expected = b"\x00\x01\x00\x10\x21\x12\xA4\x42\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x00\x01\x00\x01\xAA\x00\x00\x00\x80\x22\x00\x04\x01\x02\x03\x04"
+  let encoded = @protocol.encode_message(message).unwrap()
+  @test.assert_eq(encoded, expected)
+  @test.assert_eq(@protocol.decode_message(encoded[:]), Ok(message))
+}
+
+///|
+test "generic message construction enforces wire limits" {
+  @test.assert_eq(
+    @protocol.AttributeFrame::new(0x10000U, b""[:]),
+    Err(@protocol.AttributeTypeOutOfRange),
+  )
+  @test.assert_eq(
+    @protocol.AttributeFrame::new(0x0001U, Bytes::make(0x10000, b'\x00')[:]),
+    Err(@protocol.AttributeValueTooLong),
+  )
+  let transaction_id = @protocol.TransactionId::from_bytes(
+    b"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B",
+  ).unwrap()
+  let oversized = [
+    @protocol.AttributeFrame::new(0x0001U, Bytes::make(0xFFFC, b'\x00')[:]).unwrap(),
+  ]
+  @test.assert_eq(
+    @protocol.Message::new(
+      @protocol.Binding,
+      @protocol.Request,
+      transaction_id,
+      oversized[:],
+    ),
+    Err(@protocol.MessageTooLarge),
+  )
+}

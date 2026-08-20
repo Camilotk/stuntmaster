@@ -15,6 +15,20 @@ pub fn AttributeFrame::value(self : AttributeFrame) -> BytesView {
 }
 
 ///|
+pub fn AttributeFrame::new(
+  attribute_type : UInt,
+  value : BytesView,
+) -> Result[AttributeFrame, EncodeError] {
+  if attribute_type > 0xFFFFU {
+    Err(AttributeTypeOutOfRange)
+  } else if value.length() > 0xFFFF {
+    Err(AttributeValueTooLong)
+  } else {
+    Ok(AttributeFrame::{ attribute_type, value })
+  }
+}
+
+///|
 fn padded_value_length(value_length : Int) -> Int {
   (value_length + 3) / 4 * 4
 }

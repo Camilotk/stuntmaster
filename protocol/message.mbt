@@ -15,6 +15,50 @@ pub fn Message::attributes(self : Message) -> ReadOnlyArray[AttributeFrame] {
 }
 
 ///|
+fn encoded_body_length(
+  attributes : ReadOnlyArray[AttributeFrame],
+) -> Result[Int, EncodeError] {
+  let mut body_length = 0
+  for attribute in attributes {
+    if attribute.attribute_type > 0xFFFFU {
+      return Err(AttributeTypeOutOfRange)
+    }
+    let value_length = attribute.value.length()
+    if value_length > 0xFFFF {
+      return Err(AttributeValueTooLong)
+    }
+    let frame_size = 4 + padded_value_length(value_length)
+    if frame_size > 0xFFFF - body_length {
+      return Err(MessageTooLarge)
+    }
+    body_length += frame_size
+  }
+  Ok(body_length)
+}
+
+///|
+pub fn Message::new(
+  stun_method : Method,
+  message_class : MessageClass,
+  transaction_id : TransactionId,
+  attributes : ArrayView[AttributeFrame],
+) -> Result[Message, EncodeError] {
+  match encode_message_type(stun_method, message_class) {
+    Ok(_) => ()
+    Err(error) => return Err(InvalidMessageType(error))
+  }
+  let attributes = ReadOnlyArray::from_array(attributes)
+  let body_length = match encoded_body_length(attributes) {
+    Ok(value) => value
+    Err(error) => return Err(error)
+  }
+  Ok(Message::{
+    header: Header::{ stun_method, message_class, body_length, transaction_id },
+    attributes,
+  })
+}
+
+///|
 pub fn decode_message(input : BytesView) -> Result[Message, DecodeError] {
   let header = match decode_header(input) {
     Ok(value) => value
@@ -26,4 +70,39 @@ pub fn decode_message(input : BytesView) -> Result[Message, DecodeError] {
     Err(error) => return Err(error)
   }
   Ok(Message::{ header, attributes: ReadOnlyArray::from_array(attributes) })
+}
+
+///|
+pub fn encode_message(message : Message) -> Result[Bytes, EncodeError] {
+  let body_length = match encoded_body_length(message.attributes) {
+    Ok(value) => value
+    Err(error) => return Err(error)
+  }
+  let header = Header::{
+    stun_method: message.header.stun_method,
+    message_class: message.header.message_class,
+    body_length,
+    transaction_id: message.header.transaction_id,
+  }
+  let encoded_header = match encode_header(header) {
+    Ok(value) => value
+    Err(error) => return Err(error)
+  }
+  let output = FixedArray::make(header_size + body_length, b'\x00')
+  output.blit_from_bytes(0, encoded_header, 0, header_size)
+  let mut offset = header_size
+  for attribute in message.attributes {
+    let value_length = attribute.value.length()
+    match write_u16(output, offset, attribute.attribute_type) {
+      Ok(_) => ()
+      Err(_) => return Err(AttributeTypeOutOfRange)
+    }
+    match write_u16(output, offset + 2, value_length.reinterpret_as_uint()) {
+      Ok(_) => ()
+      Err(_) => return Err(AttributeValueTooLong)
+    }
+    output.blit_from_bytesview(offset + 4, attribute.value)
+    offset += 4 + padded_value_length(value_length)
+  }
+  Ok(Bytes::from_array(output))
 }

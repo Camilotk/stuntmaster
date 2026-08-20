@@ -14,6 +14,8 @@ pub fn decode_message_type(UInt) -> Result[(Method, MessageClass), MessageTypeEr
 
 pub fn encode_header(Header) -> Result[Bytes, EncodeError]
 
+pub fn encode_message(Message) -> Result[Bytes, EncodeError]
+
 pub fn encode_message_type(Method, MessageClass) -> Result[UInt, MessageTypeError]
 
 pub let header_size : Int
@@ -34,6 +36,7 @@ pub struct AttributeFrame {
   value : BytesView
 } derive(Eq, @debug.Debug)
 pub fn AttributeFrame::attribute_type(Self) -> UInt
+pub fn AttributeFrame::new(UInt, BytesView) -> Result[Self, EncodeError]
 pub fn AttributeFrame::value(Self) -> BytesView
 
 pub(all) enum DecodeError {
@@ -50,6 +53,9 @@ pub(all) enum DecodeError {
 pub(all) enum EncodeError {
   InvalidMessageType(MessageTypeError)
   InvalidBodyLength
+  AttributeTypeOutOfRange
+  AttributeValueTooLong
+  MessageTooLarge
 } derive(Eq, @debug.Debug)
 
 pub struct Header {
@@ -69,6 +75,7 @@ pub struct Message {
 } derive(Eq, @debug.Debug)
 pub fn Message::attributes(Self) -> ReadOnlyArray[AttributeFrame]
 pub fn Message::header(Self) -> Header
+pub fn Message::new(Method, MessageClass, TransactionId, ArrayView[AttributeFrame]) -> Result[Self, EncodeError]
 
 pub(all) enum MessageClass {
   Request
