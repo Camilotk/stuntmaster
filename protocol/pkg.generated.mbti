@@ -1,0 +1,14 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Camilotk/stuntmaster/protocol"
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct ProtocolPackage {
+}
+
+// Type aliases
+
+// Traits
