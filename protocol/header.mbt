@@ -13,6 +13,9 @@ pub(all) enum DecodeError {
   InvalidMagicCookie
   MisalignedBodyLength
   TruncatedBody
+  TruncatedAttributeHeader
+  TruncatedAttributeValue
+  TruncatedAttributePadding
 } derive(Eq, @debug.Debug)
 
 ///|
