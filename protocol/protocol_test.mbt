@@ -98,3 +98,50 @@ test "transaction IDs require exactly 12 bytes" {
     Err(@protocol.InvalidLength),
   )
 }
+
+///|
+test "fixed header decoding returns semantic fields" {
+  let packet = b"\x00\x01\x00\x04\x21\x12\xA4\x42\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x00\x00\x00\x00"
+  let header = @protocol.decode_header(packet[:]).unwrap()
+  @test.assert_eq(header.stun_method(), @protocol.Binding)
+  @test.assert_eq(header.message_class(), @protocol.Request)
+  @test.assert_eq(header.body_length(), 4)
+  @test.assert_eq(
+    Ok(header.transaction_id()),
+    @protocol.TransactionId::from_bytes(
+      b"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B",
+    ),
+  )
+}
+
+///|
+test "fixed header decoding rejects malformed input" {
+  @test.assert_eq(
+    @protocol.decode_header(Bytes::make(19, b'\x00')[:]),
+    Err(@protocol.HeaderTooShort),
+  )
+  @test.assert_eq(
+    @protocol.decode_header(
+      b"\xC0\x01\x00\x00\x21\x12\xA4\x42\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"[:],
+    ),
+    Err(@protocol.InvalidMessageType(@protocol.InvalidLeadingBits)),
+  )
+  @test.assert_eq(
+    @protocol.decode_header(
+      b"\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"[:],
+    ),
+    Err(@protocol.InvalidMagicCookie),
+  )
+  @test.assert_eq(
+    @protocol.decode_header(
+      b"\x00\x01\x00\x02\x21\x12\xA4\x42\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"[:],
+    ),
+    Err(@protocol.MisalignedBodyLength),
+  )
+  @test.assert_eq(
+    @protocol.decode_header(
+      b"\x00\x01\x00\x04\x21\x12\xA4\x42\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"[:],
+    ),
+    Err(@protocol.TruncatedBody),
+  )
+}

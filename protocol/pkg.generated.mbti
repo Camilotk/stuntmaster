@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn decode_header(BytesView) -> Result[Header, DecodeError]
+
 pub fn decode_message_type(UInt) -> Result[(Method, MessageClass), MessageTypeError]
 
 pub fn encode_message_type(Method, MessageClass) -> Result[UInt, MessageTypeError]
@@ -19,6 +21,25 @@ pub let transaction_id_size : Int
 // Errors
 
 // Types and methods
+pub(all) enum DecodeError {
+  HeaderTooShort
+  InvalidMessageType(MessageTypeError)
+  InvalidMagicCookie
+  MisalignedBodyLength
+  TruncatedBody
+} derive(Eq, @debug.Debug)
+
+pub struct Header {
+  stun_method : Method
+  message_class : MessageClass
+  body_length : Int
+  transaction_id : TransactionId
+} derive(Eq, @debug.Debug)
+pub fn Header::body_length(Self) -> Int
+pub fn Header::message_class(Self) -> MessageClass
+pub fn Header::stun_method(Self) -> Method
+pub fn Header::transaction_id(Self) -> TransactionId
+
 pub(all) enum MessageClass {
   Request
   Indication
