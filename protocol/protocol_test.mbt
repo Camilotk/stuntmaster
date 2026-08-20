@@ -81,3 +81,20 @@ test "message type codec round trips method and class" {
     Ok((stun_method, class)),
   )
 }
+
+///|
+test "transaction IDs require exactly 12 bytes" {
+  let bytes = b"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B"
+  @test.assert_eq(
+    @protocol.TransactionId::from_bytes(bytes),
+    @protocol.TransactionId::from_bytes(bytes),
+  )
+  @test.assert_eq(
+    @protocol.TransactionId::from_bytes(Bytes::make(11, b'\x00')),
+    Err(@protocol.InvalidLength),
+  )
+  @test.assert_eq(
+    @protocol.TransactionId::from_bytes(Bytes::make(13, b'\x00')),
+    Err(@protocol.InvalidLength),
+  )
+}

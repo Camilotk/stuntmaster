@@ -39,6 +39,15 @@ pub(all) enum Method {
 pub struct ProtocolPackage {
 }
 
+pub struct TransactionId {
+  bytes : Bytes
+} derive(Eq, @debug.Debug)
+pub fn TransactionId::from_bytes(Bytes) -> Result[Self, TransactionIdError]
+
+pub(all) enum TransactionIdError {
+  InvalidLength
+} derive(Eq, @debug.Debug)
+
 // Type aliases
 
 // Traits

@@ -87,3 +87,24 @@ pub fn decode_message_type(
     Ok((stun_method, message_class))
   }
 }
+
+///|
+pub struct TransactionId {
+  bytes : Bytes
+} derive(Eq, @debug.Debug)
+
+///|
+pub(all) enum TransactionIdError {
+  InvalidLength
+} derive(Eq, @debug.Debug)
+
+///|
+pub fn TransactionId::from_bytes(
+  bytes : Bytes,
+) -> Result[TransactionId, TransactionIdError] {
+  if bytes.length() != transaction_id_size {
+    Err(InvalidLength)
+  } else {
+    Ok(TransactionId::{ bytes, })
+  }
+}

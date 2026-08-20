@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/bytes",
   "moonbitlang/core/debug",
 }
 
