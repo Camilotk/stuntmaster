@@ -15,3 +15,9 @@ test "message classes are distinct" {
   @test.assert_not_eq(@protocol.Request, @protocol.Indication)
   @test.assert_not_eq(@protocol.SuccessResponse, @protocol.ErrorResponse)
 }
+
+///|
+test "methods preserve their number independently of class" {
+  @test.assert_not_eq(@protocol.Binding, @protocol.Unknown(1U))
+  @test.assert_eq(@protocol.Unknown(0x123U), @protocol.Unknown(0x123U))
+}

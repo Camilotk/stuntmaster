@@ -20,3 +20,9 @@ pub(all) enum MessageClass {
   SuccessResponse
   ErrorResponse
 } derive(Eq, @debug.Debug)
+
+///|
+pub(all) enum Method {
+  Binding
+  Unknown(UInt)
+} derive(Eq, @debug.Debug)
