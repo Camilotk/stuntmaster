@@ -1,0 +1,5 @@
+// import {
+//   "username/stuntmaster" @lib,
+// }
+
+pkgtype(kind: "executable")
