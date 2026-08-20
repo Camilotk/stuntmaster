@@ -35,3 +35,29 @@ test "attribute frame parsing rejects truncation" {
     Err(@protocol.TruncatedAttributeValue),
   )
 }
+
+///|
+test "attribute traversal skips padding exactly once" {
+  let body = b"\x00\x01\x00\x01\xAA\x00\x00\x00\x80\x22\x00\x04\x01\x02\x03\x04"
+  let frames = @protocol.parse_attribute_frames(body[:]).unwrap()
+  @test.assert_eq(frames.length(), 2)
+  @test.assert_eq(frames[0].attribute_type(), 0x0001U)
+  @test.assert_eq(frames[0].value(), b"\xAA"[:])
+  @test.assert_eq(frames[1].attribute_type(), 0x8022U)
+  @test.assert_eq(frames[1].value(), b"\x01\x02\x03\x04"[:])
+  @test.assert_eq(@protocol.parse_attribute_frames(b""[:]).unwrap().length(), 0)
+}
+
+///|
+test "attribute traversal rejects malformed final frames" {
+  @test.assert_eq(
+    @protocol.parse_attribute_frames(b"\x00\x01\x00\x00\x00\x02\x00"[:]),
+    Err(@protocol.TruncatedAttributeHeader),
+  )
+  @test.assert_eq(
+    @protocol.parse_attribute_frames(
+      b"\x00\x01\x00\x00\x00\x02\x00\x04\xAA\xBB\xCC"[:],
+    ),
+    Err(@protocol.TruncatedAttributeValue),
+  )
+}

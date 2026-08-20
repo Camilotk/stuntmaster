@@ -20,6 +20,8 @@ pub let magic_cookie : UInt
 
 pub fn parse_attribute_frame(BytesView) -> Result[AttributeFrame, DecodeError]
 
+pub fn parse_attribute_frames(BytesView) -> Result[Array[AttributeFrame], DecodeError]
+
 pub let transaction_id_size : Int
 
 // Errors

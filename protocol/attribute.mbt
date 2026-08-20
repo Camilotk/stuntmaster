@@ -43,3 +43,22 @@ pub fn parse_attribute_frame(
   }
   Ok(AttributeFrame::{ attribute_type, value: input[4:4 + value_length] })
 }
+
+///|
+pub fn parse_attribute_frames(
+  body : BytesView,
+) -> Result[Array[AttributeFrame], DecodeError] {
+  let frames : Array[AttributeFrame] = []
+  let mut offset = 0
+  while offset < body.length() {
+    let remaining = body[offset:]
+    let frame = match parse_attribute_frame(remaining) {
+      Ok(value) => value
+      Err(error) => return Err(error)
+    }
+    let frame_size = 4 + padded_value_length(frame.value.length())
+    frames.push(frame)
+    offset += frame_size
+  }
+  Ok(frames)
+}
