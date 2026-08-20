@@ -16,6 +16,12 @@ pub(all) enum DecodeError {
 } derive(Eq, @debug.Debug)
 
 ///|
+pub(all) enum EncodeError {
+  InvalidMessageType(MessageTypeError)
+  InvalidBodyLength
+} derive(Eq, @debug.Debug)
+
+///|
 pub fn Header::stun_method(self : Header) -> Method {
   self.stun_method
 }
@@ -67,4 +73,33 @@ pub fn decode_header(input : BytesView) -> Result[Header, DecodeError] {
   }
   let transaction_id = TransactionId::{ bytes: input[8:20].to_owned() }
   Ok(Header::{ stun_method, message_class, body_length, transaction_id })
+}
+
+///|
+pub fn encode_header(header : Header) -> Result[Bytes, EncodeError] {
+  if header.body_length < 0 ||
+    header.body_length > 0xFFFF ||
+    (header.body_length & 3) != 0 {
+    return Err(InvalidBodyLength)
+  }
+  let encoded_type = match
+    encode_message_type(header.stun_method, header.message_class) {
+    Ok(value) => value
+    Err(error) => return Err(InvalidMessageType(error))
+  }
+  let output = FixedArray::make(header_size, b'\x00')
+  match write_u16(output, 0, encoded_type) {
+    Ok(_) => ()
+    Err(_) => return Err(InvalidBodyLength)
+  }
+  match write_u16(output, 2, header.body_length.reinterpret_as_uint()) {
+    Ok(_) => ()
+    Err(_) => return Err(InvalidBodyLength)
+  }
+  match write_u32(output, 4, magic_cookie) {
+    Ok(_) => ()
+    Err(_) => return Err(InvalidBodyLength)
+  }
+  output.blit_from_bytes(8, header.transaction_id.bytes, 0, transaction_id_size)
+  Ok(Bytes::from_array(output))
 }

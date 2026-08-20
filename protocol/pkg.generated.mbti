@@ -10,6 +10,8 @@ pub fn decode_header(BytesView) -> Result[Header, DecodeError]
 
 pub fn decode_message_type(UInt) -> Result[(Method, MessageClass), MessageTypeError]
 
+pub fn encode_header(Header) -> Result[Bytes, EncodeError]
+
 pub fn encode_message_type(Method, MessageClass) -> Result[UInt, MessageTypeError]
 
 pub let header_size : Int
@@ -27,6 +29,11 @@ pub(all) enum DecodeError {
   InvalidMagicCookie
   MisalignedBodyLength
   TruncatedBody
+} derive(Eq, @debug.Debug)
+
+pub(all) enum EncodeError {
+  InvalidMessageType(MessageTypeError)
+  InvalidBodyLength
 } derive(Eq, @debug.Debug)
 
 pub struct Header {

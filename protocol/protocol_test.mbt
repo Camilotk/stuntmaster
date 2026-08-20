@@ -145,3 +145,20 @@ test "fixed header decoding rejects malformed input" {
     Err(@protocol.TruncatedBody),
   )
 }
+
+///|
+test "fixed header encoding is byte exact" {
+  let empty = b"\x00\x01\x00\x00\x21\x12\xA4\x42\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B"
+  let empty_header = @protocol.decode_header(empty[:]).unwrap()
+  @test.assert_eq(@protocol.encode_header(empty_header), Ok(empty))
+  @test.assert_eq(
+    @protocol.decode_header(@protocol.encode_header(empty_header).unwrap()[:]),
+    Ok(empty_header),
+  )
+  let with_body = b"\x01\x01\x00\x04\x21\x12\xA4\x42\x0B\x0A\x09\x08\x07\x06\x05\x04\x03\x02\x01\x00\x00\x00\x00\x00"
+  let body_header = @protocol.decode_header(with_body[:]).unwrap()
+  @test.assert_eq(
+    @protocol.encode_header(body_header),
+    Ok(with_body[0:20].to_owned()),
+  )
+}
