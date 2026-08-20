@@ -21,3 +21,63 @@ test "methods preserve their number independently of class" {
   @test.assert_not_eq(@protocol.Binding, @protocol.Unknown(1U))
   @test.assert_eq(@protocol.Unknown(0x123U), @protocol.Unknown(0x123U))
 }
+
+///|
+test "binding message types use RFC 8489 layout" {
+  @test.assert_eq(
+    @protocol.encode_message_type(@protocol.Binding, @protocol.Request),
+    Ok(0x0001U),
+  )
+  @test.assert_eq(
+    @protocol.encode_message_type(@protocol.Binding, @protocol.Indication),
+    Ok(0x0011U),
+  )
+  @test.assert_eq(
+    @protocol.encode_message_type(@protocol.Binding, @protocol.SuccessResponse),
+    Ok(0x0101U),
+  )
+  @test.assert_eq(
+    @protocol.encode_message_type(@protocol.Binding, @protocol.ErrorResponse),
+    Ok(0x0111U),
+  )
+  @test.assert_eq(
+    @protocol.decode_message_type(0x0001U),
+    Ok((@protocol.Binding, @protocol.Request)),
+  )
+  @test.assert_eq(
+    @protocol.decode_message_type(0x0011U),
+    Ok((@protocol.Binding, @protocol.Indication)),
+  )
+  @test.assert_eq(
+    @protocol.decode_message_type(0x0101U),
+    Ok((@protocol.Binding, @protocol.SuccessResponse)),
+  )
+  @test.assert_eq(
+    @protocol.decode_message_type(0x0111U),
+    Ok((@protocol.Binding, @protocol.ErrorResponse)),
+  )
+  @test.assert_eq(
+    @protocol.encode_message_type(@protocol.Unknown(0x1000U), @protocol.Request),
+    Err(@protocol.MethodOutOfRange),
+  )
+}
+
+///|
+test "message type decoding rejects invalid leading bits" {
+  @test.assert_eq(
+    @protocol.decode_message_type(0xC001U),
+    Err(@protocol.InvalidLeadingBits),
+  )
+}
+
+///|
+test "message type codec round trips method and class" {
+  let stun_method = @protocol.Unknown(0x123U)
+  let class = @protocol.ErrorResponse
+  let encoded = @protocol.encode_message_type(stun_method, class)
+  @test.assert_eq(encoded, Ok(0x0553U))
+  @test.assert_eq(
+    @protocol.decode_message_type(0x0553U),
+    Ok((stun_method, class)),
+  )
+}
