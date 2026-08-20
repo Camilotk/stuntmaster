@@ -1,6 +1,10 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "Camilotk/stuntmaster/protocol"
 
+import {
+  "moonbitlang/core/debug",
+}
+
 // Values
 pub let header_size : Int
 
@@ -11,6 +15,13 @@ pub let transaction_id_size : Int
 // Errors
 
 // Types and methods
+pub(all) enum MessageClass {
+  Request
+  Indication
+  SuccessResponse
+  ErrorResponse
+} derive(Eq, @debug.Debug)
+
 pub struct ProtocolPackage {
 }
 
