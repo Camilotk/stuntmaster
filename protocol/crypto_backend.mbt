@@ -57,7 +57,6 @@ fn hmac_sha1(key : BytesView, message : BytesView) -> Bytes {
 }
 
 ///|
-#warnings("-unused_value")
 fn hmac_sha256(key : BytesView, message : BytesView) -> Bytes {
   Bytes::from_array(@crypto.hmac(@crypto.SHA256::new(), key, message))
 }

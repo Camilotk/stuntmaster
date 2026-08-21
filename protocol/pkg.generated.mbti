@@ -18,6 +18,8 @@ pub fn decode_message(BytesView) -> Result[Message, DecodeError]
 
 pub fn decode_message_integrity(AttributeFrame) -> Result[MessageIntegrity, AuthenticationError]
 
+pub fn decode_message_integrity_sha256(AttributeFrame) -> Result[MessageIntegritySha256, AuthenticationError]
+
 pub fn decode_message_type(UInt) -> Result[(Method, MessageClass), MessageTypeError]
 
 pub fn decode_text_attribute(AttributeFrame) -> Result[TextAttribute, AttributeValueError]
@@ -37,6 +39,8 @@ pub fn encode_mapped_address(TransportAddress) -> Result[Bytes, AddressError]
 pub fn encode_message(Message) -> Result[Bytes, EncodeError]
 
 pub fn encode_message_integrity(MessageIntegrity) -> AttributeFrame
+
+pub fn encode_message_integrity_sha256(MessageIntegritySha256) -> AttributeFrame
 
 pub fn encode_message_type(Method, MessageClass) -> Result[UInt, MessageTypeError]
 
@@ -89,6 +93,7 @@ pub(all) enum AttributeValueError {
 
 pub(all) enum AuthenticationError {
   InvalidIntegrityLength
+  InvalidSha256IntegrityLength
   AuthenticationFailed
   UnsupportedIntegrityAttribute
   InvalidAuthenticationMessage(DecodeError)
@@ -157,9 +162,11 @@ pub struct LongTermCredentialKey {
   bytes : Bytes
 }
 pub fn LongTermCredentialKey::append_message_integrity(Self, BytesView) -> Result[Bytes, AuthenticationError]
+pub fn LongTermCredentialKey::append_message_integrity_sha256(Self, BytesView) -> Result[Bytes, AuthenticationError]
 pub fn LongTermCredentialKey::bytes(Self) -> BytesView
 pub fn LongTermCredentialKey::from_credentials(StringView, StringView, StringView) -> Self
 pub fn LongTermCredentialKey::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
+pub fn LongTermCredentialKey::verify_message_integrity_sha256(Self, BytesView) -> Result[Unit, AuthenticationError]
 
 pub struct Message {
   header : Header
@@ -181,6 +188,12 @@ pub struct MessageIntegrity {
 } derive(Eq, @debug.Debug)
 pub fn MessageIntegrity::bytes(Self) -> BytesView
 pub fn MessageIntegrity::from_bytes(BytesView) -> Result[Self, AuthenticationError]
+
+pub struct MessageIntegritySha256 {
+  bytes : Bytes
+} derive(Eq, @debug.Debug)
+pub fn MessageIntegritySha256::bytes(Self) -> BytesView
+pub fn MessageIntegritySha256::from_bytes(BytesView) -> Result[Self, AuthenticationError]
 
 pub(all) enum MessageTypeError {
   InvalidLeadingBits
@@ -205,10 +218,12 @@ pub struct ShortTermCredential {
   key : Bytes
 }
 pub fn ShortTermCredential::append_message_integrity(Self, BytesView) -> Result[Bytes, AuthenticationError]
+pub fn ShortTermCredential::append_message_integrity_sha256(Self, BytesView) -> Result[Bytes, AuthenticationError]
 pub fn ShortTermCredential::new(BytesView) -> Self
 pub fn ShortTermCredential::sign(Self, BytesView) -> Bytes
 pub fn ShortTermCredential::verify(Self, BytesView, BytesView) -> Result[Unit, AuthenticationError]
 pub fn ShortTermCredential::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
+pub fn ShortTermCredential::verify_message_integrity_sha256(Self, BytesView) -> Result[Unit, AuthenticationError]
 
 pub(all) enum TextAttribute {
   Username(WireText)

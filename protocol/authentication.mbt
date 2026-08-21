@@ -1,6 +1,7 @@
 ///|
 pub(all) enum AuthenticationError {
   InvalidIntegrityLength
+  InvalidSha256IntegrityLength
   AuthenticationFailed
   UnsupportedIntegrityAttribute
   InvalidAuthenticationMessage(DecodeError)
