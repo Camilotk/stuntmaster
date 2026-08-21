@@ -83,6 +83,11 @@ pub(all) enum AttributeValueError {
   InvalidUnknownAttributesLength
 } derive(Eq, @debug.Debug)
 
+pub(all) enum AuthenticationError {
+  InvalidIntegrityLength
+  AuthenticationFailed
+} derive(Eq, @debug.Debug)
+
 pub(all) enum DecodeError {
   HeaderTooShort
   InvalidMessageType(MessageTypeError)
@@ -171,6 +176,13 @@ pub fn Port::value(Self) -> UInt
 
 pub struct ProtocolPackage {
 }
+
+pub struct ShortTermCredential {
+  key : Bytes
+}
+pub fn ShortTermCredential::new(BytesView) -> Self
+pub fn ShortTermCredential::sign(Self, BytesView) -> Bytes
+pub fn ShortTermCredential::verify(Self, BytesView, BytesView) -> Result[Unit, AuthenticationError]
 
 pub(all) enum TextAttribute {
   Username(WireText)

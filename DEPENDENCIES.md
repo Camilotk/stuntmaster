@@ -9,7 +9,7 @@ Audited 2026-08-21 with Moon `0.1.20260819`. The module pins `moonbitlang/x@0.5.
 | HMAC | `crypto::hmac` | `moonbitlang/x/crypto@0.5.1` | Registry package; pre-1.0 | All configured targets | Yes; SHA-1 requires a buffering `CryptoHasher` adapter |
 | MD5 | `crypto::md5` | `moonbitlang/x/crypto@0.5.1` | Registry package; pre-1.0 | All configured targets | Yes, internal auth boundary |
 | CRC32 | No provider selected | None | Unresolved | None established | Reassess at FINGERPRINT implementation; a narrow local checksum is permitted only if no maintained provider is suitable |
-| Constant-time byte comparison | No provider selected | None | Unresolved | None established | Required before authentication verification |
+| Constant-time byte comparison | Narrow local accumulator | Internal auth boundary | Auditable local helper | All configured targets | Yes; digest length is checked before full-byte XOR accumulation |
 | Secure random bytes | No provider selected | None | Unresolved | Native constraints not established | Required before native transaction ID generation |
 | UDP | Async runtime candidate | `moonbitlang/async` | Registry package; pre-1.0 | Native constraints must be confirmed | Yes, native transport boundary |
 | TCP | Async runtime candidate | `moonbitlang/async` | Registry package; pre-1.0 | Native constraints must be confirmed | Yes, native transport boundary |

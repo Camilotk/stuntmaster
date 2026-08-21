@@ -53,7 +53,6 @@ fn md5_digest(data : BytesView) -> Bytes {
 }
 
 ///|
-#warnings("-unused_value")
 fn hmac_sha1(key : BytesView, message : BytesView) -> Bytes {
   Bytes::from_array(@crypto.hmac(Sha1Hasher::new(), key, message))
 }
