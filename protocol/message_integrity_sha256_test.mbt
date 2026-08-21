@@ -17,6 +17,18 @@ test "MESSAGE-INTEGRITY-SHA256 can follow legacy integrity" {
   let both = credential.append_message_integrity_sha256(legacy[:]).unwrap()
   @test.assert_eq(credential.verify_message_integrity(both[:]), Ok(()))
   @test.assert_eq(credential.verify_message_integrity_sha256(both[:]), Ok(()))
+  let verified = credential.verify_preferred_message_integrity(both[:]).unwrap()
+  @test.assert_eq(verified.algorithm(), @protocol.Sha256)
+  @test.assert_eq(verified.authenticated_attribute_count(), 1)
+  let tampered = both.to_array()
+  tampered[tampered.length() - 1] = (tampered[tampered.length() - 1].to_uint() ^
+  1U).to_byte()
+  let tampered = Bytes::from_array(tampered)
+  @test.assert_eq(credential.verify_message_integrity(tampered[:]), Ok(()))
+  @test.assert_eq(
+    credential.verify_preferred_message_integrity(tampered[:]),
+    Err(@protocol.AuthenticationFailed),
+  )
 }
 
 ///|

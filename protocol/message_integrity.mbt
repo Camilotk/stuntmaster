@@ -10,8 +10,37 @@ pub struct MessageIntegritySha256 {
 
 ///|
 priv enum IntegrityAlgorithm {
-  Sha1
+  HmacSha1
+  HmacSha256
+}
+
+///|
+pub(all) enum VerifiedIntegrityAlgorithm {
+  LegacySha1
   Sha256
+} derive(Eq, @debug.Debug)
+
+///|
+pub struct VerifiedMessageIntegrity {
+  algorithm : VerifiedIntegrityAlgorithm
+  authenticated_attribute_count : Int
+} derive(Eq, @debug.Debug)
+
+///|
+pub fn VerifiedMessageIntegrity::algorithm(
+  self : VerifiedMessageIntegrity,
+) -> VerifiedIntegrityAlgorithm {
+  self.algorithm
+}
+
+///|
+/// Returns the number of attributes preceding the verified integrity attribute.
+///
+/// Attributes at or after this boundary are not authenticated by the selected HMAC.
+pub fn VerifiedMessageIntegrity::authenticated_attribute_count(
+  self : VerifiedMessageIntegrity,
+) -> Int {
+  self.authenticated_attribute_count
 }
 
 ///|
@@ -85,16 +114,16 @@ pub fn encode_message_integrity_sha256(
 ///|
 fn IntegrityAlgorithm::attribute_type(self : IntegrityAlgorithm) -> UInt {
   match self {
-    Sha1 => 0x0008U
-    Sha256 => 0x001CU
+    HmacSha1 => 0x0008U
+    HmacSha256 => 0x001CU
   }
 }
 
 ///|
 fn IntegrityAlgorithm::digest_length(self : IntegrityAlgorithm) -> Int {
   match self {
-    Sha1 => 20
-    Sha256 => 32
+    HmacSha1 => 20
+    HmacSha256 => 32
   }
 }
 
@@ -105,8 +134,8 @@ fn IntegrityAlgorithm::digest(
   message : BytesView,
 ) -> Bytes {
   match self {
-    Sha1 => hmac_sha1(key, message)
-    Sha256 => hmac_sha256(key, message)
+    HmacSha1 => hmac_sha1(key, message)
+    HmacSha256 => hmac_sha256(key, message)
   }
 }
 
@@ -115,8 +144,8 @@ fn IntegrityAlgorithm::length_error(
   self : IntegrityAlgorithm,
 ) -> AuthenticationError {
   match self {
-    Sha1 => InvalidIntegrityLength
-    Sha256 => InvalidSha256IntegrityLength
+    HmacSha1 => InvalidIntegrityLength
+    HmacSha256 => InvalidSha256IntegrityLength
   }
 }
 
@@ -211,7 +240,7 @@ fn verify_integrity_with_key(
   input : BytesView,
   key : BytesView,
   algorithm : IntegrityAlgorithm,
-) -> Result[Unit, AuthenticationError] {
+) -> Result[Int, AuthenticationError] {
   let body_end = match authentication_body_end(input) {
     Ok(value) => value
     Err(error) => return Err(error)
@@ -226,6 +255,8 @@ fn verify_integrity_with_key(
   }
   let mut offset = header_size
   let mut integrity_offset = -1
+  let mut attribute_count = 0
+  let mut authenticated_attribute_count = -1
   while offset < body_end {
     let frame = match parse_attribute_frame(input[offset:body_end]) {
       Ok(value) => value
@@ -240,8 +271,10 @@ fn verify_integrity_with_key(
         return Err(algorithm.length_error())
       }
       integrity_offset = offset
+      authenticated_attribute_count = attribute_count
     }
     offset += frame_size
+    attribute_count += 1
   }
   if integrity_offset < 0 {
     return Err(MissingMessageIntegrity)
@@ -262,7 +295,7 @@ fn verify_integrity_with_key(
     4 +
     algorithm.digest_length()]
   if constant_time_equal(actual[:], expected) {
-    Ok(())
+    Ok(authenticated_attribute_count)
   } else {
     Err(AuthenticationFailed)
   }
@@ -274,16 +307,21 @@ pub fn ShortTermCredential::append_message_integrity(
   self : ShortTermCredential,
   input : BytesView,
 ) -> Result[Bytes, AuthenticationError] {
-  append_integrity_with_key(input, self.key[:], Sha1)
+  append_integrity_with_key(input, self.key[:], HmacSha1)
 }
 
 ///|
-/// Verifies MESSAGE-INTEGRITY using the short-term password as its HMAC key.
+/// Verifies only legacy MESSAGE-INTEGRITY and does not authenticate later attributes.
+///
+/// Prefer `verify_preferred_message_integrity` when either integrity algorithm may appear.
 pub fn ShortTermCredential::verify_message_integrity(
   self : ShortTermCredential,
   input : BytesView,
 ) -> Result[Unit, AuthenticationError] {
-  verify_integrity_with_key(input, self.key[:], Sha1)
+  match verify_integrity_with_key(input, self.key[:], HmacSha1) {
+    Ok(_) => Ok(())
+    Err(error) => Err(error)
+  }
 }
 
 ///|
@@ -292,16 +330,21 @@ pub fn LongTermCredentialKey::append_message_integrity(
   self : LongTermCredentialKey,
   input : BytesView,
 ) -> Result[Bytes, AuthenticationError] {
-  append_integrity_with_key(input, self.bytes[:], Sha1)
+  append_integrity_with_key(input, self.bytes[:], HmacSha1)
 }
 
 ///|
-/// Verifies MESSAGE-INTEGRITY using a derived long-term credential key.
+/// Verifies only legacy MESSAGE-INTEGRITY and does not authenticate later attributes.
+///
+/// Prefer `verify_preferred_message_integrity` when either integrity algorithm may appear.
 pub fn LongTermCredentialKey::verify_message_integrity(
   self : LongTermCredentialKey,
   input : BytesView,
 ) -> Result[Unit, AuthenticationError] {
-  verify_integrity_with_key(input, self.bytes[:], Sha1)
+  match verify_integrity_with_key(input, self.bytes[:], HmacSha1) {
+    Ok(_) => Ok(())
+    Err(error) => Err(error)
+  }
 }
 
 ///|
@@ -310,16 +353,19 @@ pub fn ShortTermCredential::append_message_integrity_sha256(
   self : ShortTermCredential,
   input : BytesView,
 ) -> Result[Bytes, AuthenticationError] {
-  append_integrity_with_key(input, self.key[:], Sha256)
+  append_integrity_with_key(input, self.key[:], HmacSha256)
 }
 
 ///|
-/// Verifies full-length MESSAGE-INTEGRITY-SHA256 using the short-term password.
+/// Verifies full-length MESSAGE-INTEGRITY-SHA256; later attributes remain unauthenticated.
 pub fn ShortTermCredential::verify_message_integrity_sha256(
   self : ShortTermCredential,
   input : BytesView,
 ) -> Result[Unit, AuthenticationError] {
-  verify_integrity_with_key(input, self.key[:], Sha256)
+  match verify_integrity_with_key(input, self.key[:], HmacSha256) {
+    Ok(_) => Ok(())
+    Err(error) => Err(error)
+  }
 }
 
 ///|
@@ -328,14 +374,83 @@ pub fn LongTermCredentialKey::append_message_integrity_sha256(
   self : LongTermCredentialKey,
   input : BytesView,
 ) -> Result[Bytes, AuthenticationError] {
-  append_integrity_with_key(input, self.bytes[:], Sha256)
+  append_integrity_with_key(input, self.bytes[:], HmacSha256)
 }
 
 ///|
-/// Verifies full-length MESSAGE-INTEGRITY-SHA256 using a long-term key.
+/// Verifies full-length MESSAGE-INTEGRITY-SHA256; later attributes remain unauthenticated.
 pub fn LongTermCredentialKey::verify_message_integrity_sha256(
   self : LongTermCredentialKey,
   input : BytesView,
 ) -> Result[Unit, AuthenticationError] {
-  verify_integrity_with_key(input, self.bytes[:], Sha256)
+  match verify_integrity_with_key(input, self.bytes[:], HmacSha256) {
+    Ok(_) => Ok(())
+    Err(error) => Err(error)
+  }
+}
+
+///|
+fn verify_preferred_integrity_with_key(
+  input : BytesView,
+  key : BytesView,
+) -> Result[VerifiedMessageIntegrity, AuthenticationError] {
+  let body_end = match authentication_body_end(input) {
+    Ok(value) => value
+    Err(error) => return Err(error)
+  }
+  let attributes = match parse_attribute_frames(input[header_size:body_end]) {
+    Ok(value) => value
+    Err(error) => return Err(InvalidAuthenticationMessage(error))
+  }
+  match validate_security_attribute_order(attributes[:]) {
+    Ok(_) => ()
+    Err(error) => return Err(authentication_order_error(error))
+  }
+  let mut has_sha1 = false
+  let mut has_sha256 = false
+  for attribute in attributes {
+    if attribute.attribute_type == 0x001CU {
+      has_sha256 = true
+    } else if attribute.attribute_type == 0x0008U {
+      has_sha1 = true
+    }
+  }
+  let (algorithm, verified_algorithm) = if has_sha256 {
+    (HmacSha256, Sha256)
+  } else if has_sha1 {
+    (HmacSha1, LegacySha1)
+  } else {
+    return Err(MissingMessageIntegrity)
+  }
+  let authenticated_attribute_count = match
+    verify_integrity_with_key(input, key, algorithm) {
+    Ok(value) => value
+    Err(error) => return Err(error)
+  }
+  Ok(VerifiedMessageIntegrity::{
+    algorithm: verified_algorithm,
+    authenticated_attribute_count,
+  })
+}
+
+///|
+/// Verifies SHA-256 when present, otherwise legacy SHA-1, and reports the authenticated boundary.
+///
+/// A present invalid SHA-256 attribute is never downgraded to SHA-1.
+pub fn ShortTermCredential::verify_preferred_message_integrity(
+  self : ShortTermCredential,
+  input : BytesView,
+) -> Result[VerifiedMessageIntegrity, AuthenticationError] {
+  verify_preferred_integrity_with_key(input, self.key[:])
+}
+
+///|
+/// Verifies SHA-256 when present, otherwise legacy SHA-1, and reports the authenticated boundary.
+///
+/// A present invalid SHA-256 attribute is never downgraded to SHA-1.
+pub fn LongTermCredentialKey::verify_preferred_message_integrity(
+  self : LongTermCredentialKey,
+  input : BytesView,
+) -> Result[VerifiedMessageIntegrity, AuthenticationError] {
+  verify_preferred_integrity_with_key(input, self.bytes[:])
 }

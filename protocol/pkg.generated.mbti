@@ -196,6 +196,7 @@ pub fn LongTermCredentialKey::bytes(Self) -> BytesView
 pub fn LongTermCredentialKey::from_credentials(StringView, StringView, StringView) -> Self
 pub fn LongTermCredentialKey::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
 pub fn LongTermCredentialKey::verify_message_integrity_sha256(Self, BytesView) -> Result[Unit, AuthenticationError]
+pub fn LongTermCredentialKey::verify_preferred_message_integrity(Self, BytesView) -> Result[VerifiedMessageIntegrity, AuthenticationError]
 
 pub struct Message {
   header : Header
@@ -261,6 +262,7 @@ pub fn ShortTermCredential::sign(Self, BytesView) -> Bytes
 pub fn ShortTermCredential::verify(Self, BytesView, BytesView) -> Result[Unit, AuthenticationError]
 pub fn ShortTermCredential::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
 pub fn ShortTermCredential::verify_message_integrity_sha256(Self, BytesView) -> Result[Unit, AuthenticationError]
+pub fn ShortTermCredential::verify_preferred_message_integrity(Self, BytesView) -> Result[VerifiedMessageIntegrity, AuthenticationError]
 
 pub(all) enum TextAttribute {
   Username(WireText)
@@ -291,6 +293,18 @@ pub struct UnknownAttributes {
 } derive(Eq, @debug.Debug)
 pub fn UnknownAttributes::new(ArrayView[UInt]) -> Result[Self, EncodeError]
 pub fn UnknownAttributes::values(Self) -> ReadOnlyArray[UInt]
+
+pub(all) enum VerifiedIntegrityAlgorithm {
+  LegacySha1
+  Sha256
+} derive(Eq, @debug.Debug)
+
+pub struct VerifiedMessageIntegrity {
+  algorithm : VerifiedIntegrityAlgorithm
+  authenticated_attribute_count : Int
+} derive(Eq, @debug.Debug)
+pub fn VerifiedMessageIntegrity::algorithm(Self) -> VerifiedIntegrityAlgorithm
+pub fn VerifiedMessageIntegrity::authenticated_attribute_count(Self) -> Int
 
 type WireError derive(Eq, @debug.Debug)
 

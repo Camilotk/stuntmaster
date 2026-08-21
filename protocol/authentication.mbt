@@ -23,7 +23,7 @@ pub struct LongTermCredentialKey {
 }
 
 ///|
-/// Creates a short-term credential by copying the password bytes used as the HMAC key.
+/// Creates a short-term credential by copying caller-preprocessed password bytes.
 pub fn ShortTermCredential::new(password : BytesView) -> ShortTermCredential {
   ShortTermCredential::{ key: password.to_owned() }
 }
@@ -68,7 +68,9 @@ pub fn ShortTermCredential::verify(
 }
 
 ///|
-/// Derives the RFC 8489 long-term key from UTF-8 username, realm, and password bytes.
+/// Derives the legacy MD5 long-term key from caller-preprocessed UTF-8 fields.
+///
+/// This function does not apply OpaqueString, SASLprep, or password-algorithm negotiation.
 pub fn LongTermCredentialKey::from_credentials(
   username : StringView,
   realm : StringView,
@@ -97,7 +99,7 @@ pub fn LongTermCredentialKey::from_credentials(
 }
 
 ///|
-/// Returns the 16-byte MD5 key derived from the credential fields.
+/// Returns the sensitive 16-byte MD5 key derived from the credential fields.
 pub fn LongTermCredentialKey::bytes(self : LongTermCredentialKey) -> BytesView {
   self.bytes[:]
 }

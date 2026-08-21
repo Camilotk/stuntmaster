@@ -8,7 +8,7 @@ pub(all) enum SecurityAttributeOrderError {
 } derive(Eq, @debug.Debug)
 
 ///|
-/// Validates security-attribute ordering in one pass over the attribute list.
+/// Validates integrity ordering, duplicate security attributes, and final FINGERPRINT position.
 pub fn validate_security_attribute_order(
   attributes : ArrayView[AttributeFrame],
 ) -> Result[Unit, SecurityAttributeOrderError] {

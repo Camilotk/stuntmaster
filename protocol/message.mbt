@@ -59,6 +59,7 @@ pub fn Message::new(
 }
 
 ///|
+/// Decodes the message declared by the STUN header; bytes beyond its declared length are ignored.
 pub fn decode_message(input : BytesView) -> Result[Message, DecodeError] {
   let header = match decode_header(input) {
     Ok(value) => value
@@ -73,6 +74,7 @@ pub fn decode_message(input : BytesView) -> Result[Message, DecodeError] {
 }
 
 ///|
+/// Encodes attributes with zero padding; existing integrity and fingerprint values are not recomputed.
 pub fn encode_message(message : Message) -> Result[Bytes, EncodeError] {
   let body_length = match encoded_body_length(message.attributes) {
     Ok(value) => value
