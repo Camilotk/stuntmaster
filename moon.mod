@@ -4,12 +4,12 @@ version = "0.1.0"
 
 readme = "README.mbt.md"
 
-repository = ""
+repository = "https://github.com/Camilotk/stuntmaster"
 
 license = "Apache-2.0"
 
-keywords = [ ]
+keywords = [ "stun", "networking", "rfc8489" ]
 
 preferred_target = "wasm"
 
-description = ""
+description = "A production-oriented STUN library"

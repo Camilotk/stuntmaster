@@ -10,7 +10,9 @@ multiplexing.
 
 ## Status
 
-Initial module bootstrap. No STUN protocol API is available yet.
+Version 0.1.0 provides the pure RFC 8489 wire model, fixed-header codec, generic
+attribute framing, and generic message codec. Authentication and networking are
+not included in this release.
 
 ## Development
 
