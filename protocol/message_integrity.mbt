@@ -137,6 +137,17 @@ fn authentication_body_end(
 }
 
 ///|
+fn authentication_order_error(
+  error : SecurityAttributeOrderError,
+) -> AuthenticationError {
+  match error {
+    DuplicateMessageIntegrity | DuplicateMessageIntegritySha256 =>
+      MessageIntegrityAlreadyPresent
+    _ => InvalidSecurityAttributeOrder(error)
+  }
+}
+
+///|
 fn append_integrity_with_key(
   input : BytesView,
   key : BytesView,
@@ -150,10 +161,13 @@ fn append_integrity_with_key(
     Ok(value) => value
     Err(error) => return Err(InvalidAuthenticationMessage(error))
   }
-  for attribute in attributes {
-    if attribute.attribute_type == algorithm.attribute_type() {
-      return Err(MessageIntegrityAlreadyPresent)
-    }
+  match
+    validate_appended_security_attribute(
+      attributes[:],
+      algorithm.attribute_type(),
+    ) {
+    Ok(_) => ()
+    Err(error) => return Err(authentication_order_error(error))
   }
   let body_length = body_end - header_size
   let frame_size = 4 + algorithm.digest_length()
@@ -201,6 +215,14 @@ fn verify_integrity_with_key(
   let body_end = match authentication_body_end(input) {
     Ok(value) => value
     Err(error) => return Err(error)
+  }
+  let attributes = match parse_attribute_frames(input[header_size:body_end]) {
+    Ok(value) => value
+    Err(error) => return Err(InvalidAuthenticationMessage(error))
+  }
+  match validate_security_attribute_order(attributes[:]) {
+    Ok(_) => ()
+    Err(error) => return Err(authentication_order_error(error))
   }
   let mut offset = header_size
   let mut integrity_offset = -1

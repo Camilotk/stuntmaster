@@ -66,6 +66,8 @@ pub fn parse_attribute_frames(BytesView) -> Result[Array[AttributeFrame], Decode
 
 pub let transaction_id_size : Int
 
+pub fn validate_security_attribute_order(ArrayView[AttributeFrame]) -> Result[Unit, SecurityAttributeOrderError]
+
 pub fn verify_fingerprint(BytesView) -> Result[Unit, FingerprintError]
 
 // Errors
@@ -109,6 +111,7 @@ pub(all) enum AuthenticationError {
   AuthenticationMessageTooLarge
   MessageIntegrityAlreadyPresent
   MissingMessageIntegrity
+  InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
 } derive(Eq, @debug.Debug)
 
 pub(all) enum DecodeError {
@@ -154,6 +157,7 @@ pub(all) enum FingerprintError {
   MissingFingerprint
   FingerprintNotLast
   FingerprintMismatch
+  InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
 } derive(Eq, @debug.Debug)
 
 pub struct Header {
@@ -239,6 +243,14 @@ pub fn Port::value(Self) -> UInt
 
 pub struct ProtocolPackage {
 }
+
+pub(all) enum SecurityAttributeOrderError {
+  DuplicateMessageIntegrity
+  DuplicateMessageIntegritySha256
+  DuplicateFingerprint
+  MessageIntegrityAfterSha256
+  FingerprintNotFinal
+} derive(Eq, @debug.Debug)
 
 pub struct ShortTermCredential {
   key : Bytes

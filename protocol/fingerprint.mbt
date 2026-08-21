@@ -9,6 +9,7 @@ pub(all) enum FingerprintError {
   MissingFingerprint
   FingerprintNotLast
   FingerprintMismatch
+  InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
 } derive(Eq, @debug.Debug)
 
 ///|
@@ -84,6 +85,17 @@ fn fingerprint_checksum(input : Bytes) -> UInt {
 }
 
 ///|
+fn fingerprint_order_error(
+  error : SecurityAttributeOrderError,
+) -> FingerprintError {
+  match error {
+    DuplicateFingerprint => FingerprintAlreadyPresent
+    FingerprintNotFinal => FingerprintNotLast
+    _ => InvalidSecurityAttributeOrder(error)
+  }
+}
+
+///|
 /// Appends a final FINGERPRINT attribute and adjusts the message length.
 pub fn append_fingerprint(input : BytesView) -> Result[Bytes, FingerprintError] {
   let body_end = match fingerprint_body_end(input) {
@@ -94,10 +106,9 @@ pub fn append_fingerprint(input : BytesView) -> Result[Bytes, FingerprintError] 
     Ok(value) => value
     Err(error) => return Err(InvalidFingerprintMessage(error))
   }
-  for attribute in attributes {
-    if attribute.attribute_type == 0x8028U {
-      return Err(FingerprintAlreadyPresent)
-    }
+  match validate_appended_security_attribute(attributes[:], 0x8028U) {
+    Ok(_) => ()
+    Err(error) => return Err(fingerprint_order_error(error))
   }
   let body_length = body_end - header_size
   if body_length > 0xFFFF - 8 {
@@ -134,6 +145,14 @@ pub fn verify_fingerprint(input : BytesView) -> Result[Unit, FingerprintError] {
   let body_end = match fingerprint_body_end(input) {
     Ok(value) => value
     Err(error) => return Err(error)
+  }
+  let attributes = match parse_attribute_frames(input[header_size:body_end]) {
+    Ok(value) => value
+    Err(error) => return Err(InvalidFingerprintMessage(error))
+  }
+  match validate_security_attribute_order(attributes[:]) {
+    Ok(_) => ()
+    Err(error) => return Err(fingerprint_order_error(error))
   }
   let mut offset = header_size
   let mut fingerprint_offset = -1

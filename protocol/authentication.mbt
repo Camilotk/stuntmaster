@@ -9,6 +9,7 @@ pub(all) enum AuthenticationError {
   AuthenticationMessageTooLarge
   MessageIntegrityAlreadyPresent
   MissingMessageIntegrity
+  InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
 } derive(Eq, @debug.Debug)
 
 ///|
