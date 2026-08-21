@@ -74,7 +74,7 @@ fn fingerprint_body_end(input : BytesView) -> Result[Int, FingerprintError] {
 
 ///|
 fn fingerprint_checksum(input : Bytes) -> UInt {
-  let checksum = @mooncry.crc32(input)
+  let checksum = @crc32.crc32(input)
   (
     (checksum[0].to_uint() << 24) |
     (checksum[1].to_uint() << 16) |

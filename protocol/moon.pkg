@@ -7,7 +7,7 @@ import {
   "moonbitlang/core/int",
   "moonbitlang/core/uint",
   "moonbitlang/x/crypto",
-  "cc06b/mooncry/lib" @mooncry,
+  "Camilotk/stuntmaster/utils/crypto/crc-32" @crc32,
 }
 
 import {

@@ -16,5 +16,4 @@ description = "A production-oriented STUN library"
 
 import {
   "moonbitlang/x@0.5.1",
-  "cc06b/mooncry@0.20.0",
 }
