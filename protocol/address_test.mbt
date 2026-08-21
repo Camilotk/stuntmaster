@@ -67,11 +67,18 @@ test "MAPPED-ADDRESS decoding supports IPv4 and IPv6" {
 }
 
 ///|
-test "MAPPED-ADDRESS decoding rejects malformed structure" {
+test "MAPPED-ADDRESS decoding ignores the reserved byte" {
+  let expected = @protocol.decode_mapped_address(
+    b"\x00\x01\x00\x50\xC0\x00\x02\x01"[:],
+  )
   @test.assert_eq(
     @protocol.decode_mapped_address(b"\x01\x01\x00\x50\xC0\x00\x02\x01"[:]),
-    Err(@protocol.InvalidReservedByte),
+    expected,
   )
+}
+
+///|
+test "MAPPED-ADDRESS decoding rejects malformed structure" {
   @test.assert_eq(
     @protocol.decode_mapped_address(b"\x00\x03\x00\x50\xC0\x00\x02\x01"[:]),
     Err(@protocol.InvalidAddressFamily),
@@ -143,6 +150,13 @@ test "XOR-MAPPED-ADDRESS IPv4 matches RFC 5769" {
   @test.assert_eq(
     @protocol.encode_xor_mapped_address(address, transaction_id),
     Ok(encoded),
+  )
+  @test.assert_eq(
+    @protocol.decode_xor_mapped_address(
+      b"\xFF\x01\xA1\x47\xE1\x12\xA6\x43"[:],
+      transaction_id,
+    ),
+    Ok(address),
   )
 }
 

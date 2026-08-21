@@ -31,7 +31,6 @@ pub(all) enum AddressError {
   InvalidIpv6Length
   PortOutOfRange
   InvalidMappedAddressLength
-  InvalidReservedByte
   InvalidAddressFamily
   UnexpectedAddressAttribute
 } derive(Eq, @debug.Debug)
@@ -103,9 +102,6 @@ pub fn decode_mapped_address(
 ) -> Result[TransportAddress, AddressError] {
   if value.length() < 4 {
     return Err(InvalidMappedAddressLength)
-  }
-  if value[0] != b'\x00' {
-    return Err(InvalidReservedByte)
   }
   let port = match read_u16(value, 2) {
     Ok(number) => Port::{ value: number }
@@ -196,9 +192,6 @@ pub fn decode_xor_mapped_address(
 ) -> Result[TransportAddress, AddressError] {
   if value.length() < 4 {
     return Err(InvalidMappedAddressLength)
-  }
-  if value[0] != b'\x00' {
-    return Err(InvalidReservedByte)
   }
   let encoded_port = match read_u16(value, 2) {
     Ok(number) => number

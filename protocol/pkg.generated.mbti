@@ -78,7 +78,6 @@ pub(all) enum AddressError {
   InvalidIpv6Length
   PortOutOfRange
   InvalidMappedAddressLength
-  InvalidReservedByte
   InvalidAddressFamily
   UnexpectedAddressAttribute
 } derive(Eq, @debug.Debug)
