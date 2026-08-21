@@ -145,3 +145,65 @@ pub fn encode_mapped_address(
   output.blit_from_bytes(4, address_bytes, 0, address_bytes.length())
   Ok(Bytes::from_array(output))
 }
+
+///|
+pub fn decode_xor_mapped_address(
+  value : BytesView,
+  _transaction_id : TransactionId,
+) -> Result[TransportAddress, AddressError] {
+  if value.length() < 4 {
+    return Err(InvalidMappedAddressLength)
+  }
+  if value[0] != b'\x00' {
+    return Err(InvalidReservedByte)
+  }
+  if value[1] != b'\x01' {
+    return Err(InvalidAddressFamily)
+  }
+  if value.length() != 8 {
+    return Err(InvalidMappedAddressLength)
+  }
+  let encoded_port = match read_u16(value, 2) {
+    Ok(number) => number
+    Err(_) => return Err(InvalidMappedAddressLength)
+  }
+  let encoded_ip = match read_u32(value, 4) {
+    Ok(number) => number
+    Err(_) => return Err(InvalidMappedAddressLength)
+  }
+  let ip_bytes = FixedArray::make(4, b'\x00')
+  match write_u32(ip_bytes, 0, encoded_ip ^ magic_cookie) {
+    Ok(_) => ()
+    Err(_) => return Err(InvalidMappedAddressLength)
+  }
+  Ok(TransportAddress::{
+    ip: Ipv4(Ipv4Address::{ bytes: Bytes::from_array(ip_bytes) }),
+    port: Port::{ value: encoded_port ^ (magic_cookie >> 16) },
+  })
+}
+
+///|
+pub fn encode_xor_mapped_address(
+  address : TransportAddress,
+  _transaction_id : TransactionId,
+) -> Result[Bytes, AddressError] {
+  let ip = match address.ip {
+    Ipv4(value) => value
+    Ipv6(_) => return Err(InvalidAddressFamily)
+  }
+  let ip_value = match read_u32(ip.bytes[:], 0) {
+    Ok(number) => number
+    Err(_) => return Err(InvalidIpv4Length)
+  }
+  let output = FixedArray::make(8, b'\x00')
+  output[1] = b'\x01'
+  match write_u16(output, 2, address.port.value ^ (magic_cookie >> 16)) {
+    Ok(_) => ()
+    Err(_) => return Err(PortOutOfRange)
+  }
+  match write_u32(output, 4, ip_value ^ magic_cookie) {
+    Ok(_) => ()
+    Err(_) => return Err(InvalidIpv4Length)
+  }
+  Ok(Bytes::from_array(output))
+}

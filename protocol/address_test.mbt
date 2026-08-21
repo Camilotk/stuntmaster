@@ -125,3 +125,23 @@ test "MAPPED-ADDRESS encoding is byte exact and round trips" {
     Ok(ipv6),
   )
 }
+
+///|
+test "XOR-MAPPED-ADDRESS IPv4 matches RFC 5769" {
+  let transaction_id = @protocol.TransactionId::from_bytes(
+    b"\xB7\xE7\xA7\x01\xBC\x34\xD6\x86\xFA\x87\xDF\xAE",
+  ).unwrap()
+  let encoded = b"\x00\x01\xA1\x47\xE1\x12\xA6\x43"
+  let address = @protocol.decode_xor_mapped_address(encoded[:], transaction_id).unwrap()
+  @test.assert_eq(address.port().value(), 32853U)
+  @test.assert_eq(
+    address.ip(),
+    @protocol.Ipv4(
+      @protocol.Ipv4Address::from_bytes(b"\xC0\x00\x02\x01").unwrap(),
+    ),
+  )
+  @test.assert_eq(
+    @protocol.encode_xor_mapped_address(address, transaction_id),
+    Ok(encoded),
+  )
+}
