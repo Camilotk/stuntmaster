@@ -31,6 +31,12 @@ pub let transaction_id_size : Int
 // Errors
 
 // Types and methods
+pub(all) enum AddressError {
+  InvalidIpv4Length
+  InvalidIpv6Length
+  PortOutOfRange
+} derive(Eq, @debug.Debug)
+
 pub struct AttributeFrame {
   attribute_type : UInt
   value : BytesView
@@ -69,6 +75,23 @@ pub fn Header::message_class(Self) -> MessageClass
 pub fn Header::stun_method(Self) -> Method
 pub fn Header::transaction_id(Self) -> TransactionId
 
+pub(all) enum IpAddress {
+  Ipv4(Ipv4Address)
+  Ipv6(Ipv6Address)
+} derive(Eq, @debug.Debug)
+
+pub struct Ipv4Address {
+  bytes : Bytes
+} derive(Eq, @debug.Debug)
+pub fn Ipv4Address::bytes(Self) -> Bytes
+pub fn Ipv4Address::from_bytes(Bytes) -> Result[Self, AddressError]
+
+pub struct Ipv6Address {
+  bytes : Bytes
+} derive(Eq, @debug.Debug)
+pub fn Ipv6Address::bytes(Self) -> Bytes
+pub fn Ipv6Address::from_bytes(Bytes) -> Result[Self, AddressError]
+
 pub struct Message {
   header : Header
   attributes : ReadOnlyArray[AttributeFrame]
@@ -94,6 +117,12 @@ pub(all) enum Method {
   Unknown(UInt)
 } derive(Eq, @debug.Debug)
 
+pub struct Port {
+  value : UInt
+} derive(Eq, @debug.Debug)
+pub fn Port::new(UInt) -> Result[Self, AddressError]
+pub fn Port::value(Self) -> UInt
+
 pub struct ProtocolPackage {
 }
 
@@ -105,6 +134,14 @@ pub fn TransactionId::from_bytes(Bytes) -> Result[Self, TransactionIdError]
 pub(all) enum TransactionIdError {
   InvalidLength
 } derive(Eq, @debug.Debug)
+
+pub struct TransportAddress {
+  ip : IpAddress
+  port : Port
+} derive(Eq, @debug.Debug)
+pub fn TransportAddress::ip(Self) -> IpAddress
+pub fn TransportAddress::new(IpAddress, Port) -> Self
+pub fn TransportAddress::port(Self) -> Port
 
 type WireError derive(Eq, @debug.Debug)
 
