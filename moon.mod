@@ -13,3 +13,7 @@ keywords = [ "stun", "networking", "rfc8489" ]
 preferred_target = "wasm"
 
 description = "A production-oriented STUN library"
+
+import {
+  "moonbitlang/x@0.5.1",
+}
