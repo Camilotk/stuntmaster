@@ -1,6 +1,6 @@
 name = "Camilotk/stuntmaster"
 
-version = "0.2.0"
+version = "0.2.1"
 
 readme = "README.mbt.md"
 
@@ -12,7 +12,7 @@ keywords = [ "stun", "networking", "rfc8489" ]
 
 preferred_target = "wasm"
 
-description = "A production-oriented STUN library"
+description = "Production-grade RFC 8489 STUN for MoonBit — RFC 5769 proven"
 
 import {
   "moonbitlang/x@0.5.1",

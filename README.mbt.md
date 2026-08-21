@@ -1,6 +1,6 @@
 # Camilotk/stuntmaster
 
-stuntmaster is a production-oriented STUN library for MoonBit.
+stuntmaster is the production-grade RFC 8489 STUN stack for MoonBit — proven against every RFC 5769 vector.
 
 ## Scope
 

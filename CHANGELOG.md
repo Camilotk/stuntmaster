@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 - 2026-08-21
+
+- Vendored IEEE CRC-32 into `utils/crypto/crc-32` and removed `cc06b/mooncry` dependency; no protocol API change.
+
 ## 0.2.0 - 2026-08-21
 
 - Added typed IPv4 and IPv6 transport addresses, MAPPED-ADDRESS,
