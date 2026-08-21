@@ -145,3 +145,25 @@ test "XOR-MAPPED-ADDRESS IPv4 matches RFC 5769" {
     Ok(encoded),
   )
 }
+
+///|
+test "XOR-MAPPED-ADDRESS IPv6 matches RFC 5769" {
+  let transaction_id = @protocol.TransactionId::from_bytes(
+    b"\xB7\xE7\xA7\x01\xBC\x34\xD6\x86\xFA\x87\xDF\xAE",
+  ).unwrap()
+  let encoded = b"\x00\x02\xA1\x47\x01\x13\xA9\xFA\xA5\xD3\xF1\x79\xBC\x25\xF4\xB5\xBE\xD2\xB9\xD9"
+  let address = @protocol.decode_xor_mapped_address(encoded[:], transaction_id).unwrap()
+  @test.assert_eq(address.port().value(), 32853U)
+  @test.assert_eq(
+    address.ip(),
+    @protocol.Ipv6(
+      @protocol.Ipv6Address::from_bytes(
+        b"\x20\x01\x0D\xB8\x12\x34\x56\x78\x00\x11\x22\x33\x44\x55\x66\x77",
+      ).unwrap(),
+    ),
+  )
+  @test.assert_eq(
+    @protocol.encode_xor_mapped_address(address, transaction_id),
+    Ok(encoded),
+  )
+}
