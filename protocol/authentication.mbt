@@ -2,6 +2,12 @@
 pub(all) enum AuthenticationError {
   InvalidIntegrityLength
   AuthenticationFailed
+  UnsupportedIntegrityAttribute
+  InvalidAuthenticationMessage(DecodeError)
+  InvalidAuthenticationMessageLength
+  AuthenticationMessageTooLarge
+  MessageIntegrityAlreadyPresent
+  MissingMessageIntegrity
 } derive(Eq, @debug.Debug)
 
 ///|
