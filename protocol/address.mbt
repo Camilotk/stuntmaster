@@ -33,6 +33,7 @@ pub(all) enum AddressError {
   InvalidMappedAddressLength
   InvalidReservedByte
   InvalidAddressFamily
+  UnexpectedAddressAttribute
 } derive(Eq, @debug.Debug)
 
 ///|
@@ -144,6 +145,27 @@ pub fn encode_mapped_address(
   }
   output.blit_from_bytes(4, address_bytes, 0, address_bytes.length())
   Ok(Bytes::from_array(output))
+}
+
+///|
+pub fn decode_alternate_server(
+  frame : AttributeFrame,
+) -> Result[TransportAddress, AddressError] {
+  if frame.attribute_type != 0x8023U {
+    return Err(UnexpectedAddressAttribute)
+  }
+  decode_mapped_address(frame.value)
+}
+
+///|
+pub fn encode_alternate_server(
+  address : TransportAddress,
+) -> Result[AttributeFrame, AddressError] {
+  let value = match encode_mapped_address(address) {
+    Ok(bytes) => bytes
+    Err(error) => return Err(error)
+  }
+  Ok(AttributeFrame::{ attribute_type: 0x8023U, value: value[:] })
 }
 
 ///|
