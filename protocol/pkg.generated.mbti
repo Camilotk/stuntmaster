@@ -16,6 +16,8 @@ pub fn decode_message_type(UInt) -> Result[(Method, MessageClass), MessageTypeEr
 
 pub fn encode_header(Header) -> Result[Bytes, EncodeError]
 
+pub fn encode_mapped_address(TransportAddress) -> Result[Bytes, AddressError]
+
 pub fn encode_message(Message) -> Result[Bytes, EncodeError]
 
 pub fn encode_message_type(Method, MessageClass) -> Result[UInt, MessageTypeError]

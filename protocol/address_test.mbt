@@ -85,3 +85,43 @@ test "MAPPED-ADDRESS decoding rejects malformed structure" {
     Err(@protocol.InvalidMappedAddressLength),
   )
 }
+
+///|
+test "MAPPED-ADDRESS encoding is byte exact and round trips" {
+  let ipv4 = @protocol.TransportAddress::new(
+    @protocol.Ipv4(
+      @protocol.Ipv4Address::from_bytes(b"\xC0\x00\x02\x01").unwrap(),
+    ),
+    @protocol.Port::new(3478U).unwrap(),
+  )
+  @test.assert_eq(
+    @protocol.encode_mapped_address(ipv4),
+    Ok(b"\x00\x01\x0D\x96\xC0\x00\x02\x01"),
+  )
+  @test.assert_eq(
+    @protocol.decode_mapped_address(
+      @protocol.encode_mapped_address(ipv4).unwrap()[:],
+    ),
+    Ok(ipv4),
+  )
+  let ipv6 = @protocol.TransportAddress::new(
+    @protocol.Ipv6(
+      @protocol.Ipv6Address::from_bytes(
+        b"\x20\x01\x0D\xB8\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01",
+      ).unwrap(),
+    ),
+    @protocol.Port::new(3478U).unwrap(),
+  )
+  @test.assert_eq(
+    @protocol.encode_mapped_address(ipv6),
+    Ok(
+      b"\x00\x02\x0D\x96\x20\x01\x0D\xB8\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01",
+    ),
+  )
+  @test.assert_eq(
+    @protocol.decode_mapped_address(
+      @protocol.encode_mapped_address(ipv6).unwrap()[:],
+    ),
+    Ok(ipv6),
+  )
+}

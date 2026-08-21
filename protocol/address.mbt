@@ -127,3 +127,21 @@ pub fn decode_mapped_address(
   }
   Ok(TransportAddress::{ ip, port })
 }
+
+///|
+pub fn encode_mapped_address(
+  address : TransportAddress,
+) -> Result[Bytes, AddressError] {
+  let (family, address_bytes) = match address.ip {
+    Ipv4(ipv4) => (b'\x01', ipv4.bytes)
+    Ipv6(ipv6) => (b'\x02', ipv6.bytes)
+  }
+  let output = FixedArray::make(4 + address_bytes.length(), b'\x00')
+  output[1] = family
+  match write_u16(output, 2, address.port.value) {
+    Ok(_) => ()
+    Err(_) => return Err(PortOutOfRange)
+  }
+  output.blit_from_bytes(4, address_bytes, 0, address_bytes.length())
+  Ok(Bytes::from_array(output))
+}
