@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/byte",
   "moonbitlang/core/bytes",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/int",
   "moonbitlang/core/uint",
 }
