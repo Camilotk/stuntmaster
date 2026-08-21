@@ -47,7 +47,6 @@ impl @crypto.CryptoHasher for Sha1Hasher with fn finalize_into(
 }
 
 ///|
-#warnings("-unused_value")
 fn md5_digest(data : BytesView) -> Bytes {
   Bytes::from_array(@crypto.md5(data))
 }

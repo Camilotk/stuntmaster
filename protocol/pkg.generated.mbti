@@ -143,6 +143,12 @@ pub struct Ipv6Address {
 pub fn Ipv6Address::bytes(Self) -> Bytes
 pub fn Ipv6Address::from_bytes(Bytes) -> Result[Self, AddressError]
 
+pub struct LongTermCredentialKey {
+  bytes : Bytes
+}
+pub fn LongTermCredentialKey::bytes(Self) -> BytesView
+pub fn LongTermCredentialKey::from_credentials(StringView, StringView, StringView) -> Self
+
 pub struct Message {
   header : Header
   attributes : ReadOnlyArray[AttributeFrame]

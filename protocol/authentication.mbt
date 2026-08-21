@@ -10,6 +10,11 @@ pub struct ShortTermCredential {
 }
 
 ///|
+pub struct LongTermCredentialKey {
+  bytes : Bytes
+}
+
+///|
 /// Creates a short-term credential by copying the password bytes used as the HMAC key.
 pub fn ShortTermCredential::new(password : BytesView) -> ShortTermCredential {
   ShortTermCredential::{ key: password.to_owned() }
@@ -52,4 +57,39 @@ pub fn ShortTermCredential::verify(
   } else {
     Err(AuthenticationFailed)
   }
+}
+
+///|
+/// Derives the RFC 8489 long-term key from UTF-8 username, realm, and password bytes.
+pub fn LongTermCredentialKey::from_credentials(
+  username : StringView,
+  realm : StringView,
+  password : StringView,
+) -> LongTermCredentialKey {
+  let username_bytes = @utf8.encode(username)
+  let realm_bytes = @utf8.encode(realm)
+  let password_bytes = @utf8.encode(password)
+  let output = FixedArray::make(
+    username_bytes.length() + realm_bytes.length() + password_bytes.length() + 2,
+    b'\x00',
+  )
+  let realm_offset = username_bytes.length() + 1
+  let password_offset = realm_offset + realm_bytes.length() + 1
+  output.blit_from_bytes(0, username_bytes, 0, username_bytes.length())
+  output[realm_offset - 1] = b':'
+  output.blit_from_bytes(realm_offset, realm_bytes, 0, realm_bytes.length())
+  output[password_offset - 1] = b':'
+  output.blit_from_bytes(
+    password_offset,
+    password_bytes,
+    0,
+    password_bytes.length(),
+  )
+  LongTermCredentialKey::{ bytes: md5_digest(Bytes::from_array(output)[:]) }
+}
+
+///|
+/// Returns the 16-byte MD5 key derived from the credential fields.
+pub fn LongTermCredentialKey::bytes(self : LongTermCredentialKey) -> BytesView {
+  self.bytes[:]
 }

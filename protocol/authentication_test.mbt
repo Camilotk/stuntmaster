@@ -32,3 +32,17 @@ test "short-term verification enforces SHA-1 digest length" {
     Err(@protocol.InvalidIntegrityLength),
   )
 }
+
+///|
+test "long-term key is MD5 of exact UTF-8 credential bytes" {
+  let username = String::from_array([
+    '\u{30DE}', '\u{30C8}', '\u{30EA}', '\u{30C3}', '\u{30AF}', '\u{30B9}',
+  ])
+  let key = @protocol.LongTermCredentialKey::from_credentials(
+    username, "example.org", "TheMatrIX",
+  )
+  @test.assert_eq(
+    key.bytes(),
+    b"\xE8\xCA\x7A\xD5\x9D\x5E\xB0\x51\x8E\x31\x29\x11\xD2\xDA\xB2\xA9"[:],
+  )
+}
