@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn decode_error_code(AttributeFrame) -> Result[ErrorCode, AttributeValueError]
+
 pub fn decode_header(BytesView) -> Result[Header, DecodeError]
 
 pub fn decode_mapped_address(BytesView) -> Result[TransportAddress, AddressError]
@@ -16,7 +18,11 @@ pub fn decode_message_type(UInt) -> Result[(Method, MessageClass), MessageTypeEr
 
 pub fn decode_text_attribute(AttributeFrame) -> Result[TextAttribute, AttributeValueError]
 
+pub fn decode_unknown_attributes(AttributeFrame) -> Result[UnknownAttributes, AttributeValueError]
+
 pub fn decode_xor_mapped_address(BytesView, TransactionId) -> Result[TransportAddress, AddressError]
+
+pub fn encode_error_code(ErrorCode) -> Result[AttributeFrame, EncodeError]
 
 pub fn encode_header(Header) -> Result[Bytes, EncodeError]
 
@@ -27,6 +33,8 @@ pub fn encode_message(Message) -> Result[Bytes, EncodeError]
 pub fn encode_message_type(Method, MessageClass) -> Result[UInt, MessageTypeError]
 
 pub fn encode_text_attribute(TextAttribute) -> Result[AttributeFrame, EncodeError]
+
+pub fn encode_unknown_attributes(UnknownAttributes) -> Result[AttributeFrame, EncodeError]
 
 pub fn encode_xor_mapped_address(TransportAddress, TransactionId) -> Result[Bytes, AddressError]
 
@@ -64,6 +72,10 @@ pub(all) enum AttributeValueError {
   InvalidTextEncoding
   TextAttributeTooLong
   UnsupportedTextAttribute
+  UnsupportedErrorAttribute
+  InvalidErrorCode
+  InvalidErrorCodeLength
+  InvalidUnknownAttributesLength
 } derive(Eq, @debug.Debug)
 
 pub(all) enum DecodeError {
@@ -84,6 +96,14 @@ pub(all) enum EncodeError {
   AttributeValueTooLong
   MessageTooLarge
 } derive(Eq, @debug.Debug)
+
+pub struct ErrorCode {
+  code : UInt
+  reason : WireText
+} derive(Eq, @debug.Debug)
+pub fn ErrorCode::code(Self) -> UInt
+pub fn ErrorCode::new(UInt, WireText) -> Result[Self, AttributeValueError]
+pub fn ErrorCode::reason(Self) -> WireText
 
 pub struct Header {
   stun_method : Method
@@ -170,6 +190,12 @@ pub struct TransportAddress {
 pub fn TransportAddress::ip(Self) -> IpAddress
 pub fn TransportAddress::new(IpAddress, Port) -> Self
 pub fn TransportAddress::port(Self) -> Port
+
+pub struct UnknownAttributes {
+  values : ReadOnlyArray[UInt]
+} derive(Eq, @debug.Debug)
+pub fn UnknownAttributes::new(ArrayView[UInt]) -> Result[Self, EncodeError]
+pub fn UnknownAttributes::values(Self) -> ReadOnlyArray[UInt]
 
 type WireError derive(Eq, @debug.Debug)
 

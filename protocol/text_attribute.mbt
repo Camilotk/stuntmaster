@@ -16,6 +16,10 @@ pub(all) enum AttributeValueError {
   InvalidTextEncoding
   TextAttributeTooLong
   UnsupportedTextAttribute
+  UnsupportedErrorAttribute
+  InvalidErrorCode
+  InvalidErrorCodeLength
+  InvalidUnknownAttributesLength
 } derive(Eq, @debug.Debug)
 
 ///|
