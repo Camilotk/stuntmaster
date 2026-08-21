@@ -14,7 +14,7 @@ export PATH="$HOME/.moon/bin:$PATH"
 
 ## Module Files
 
-Use `moon.mod` for module metadata and `moon.pkg` for package metadata. This module currently has a root `moon.pkg` and no dependencies, confirmed by `moon tree`.
+Use `moon.mod` for module metadata and `moon.pkg` for package metadata. The module pins its cryptographic and checksum providers in `moon.mod`; inspect the resolved graph with `moon tree`.
 
 Use `moon new [--user <user>] [--name <name>] <path>` to create a module. The installed CLI does not support `--dry-run` for `moon new`.
 
@@ -26,7 +26,7 @@ Use `moon test [--deny-warn] [--enable-coverage] [--target <target>] [path ...]`
 
 Use `moon info` to generate `pkg.generated.mbti` for each selected package. It selects the module or workspace preferred backend, defaulting to `wasm`; use `moon info --target <target>` to inspect backend-specific interfaces without changing the canonical generated interface.
 
-Use `moon package --list` to inspect package contents. `moon publish` publishes the current module and has no package-specific options in this toolchain.
+Use `moon package --list` to inspect package contents. Run `moon publish --dry-run` before `moon publish`; frozen publication cannot install dependencies while validating the extracted archive in this toolchain.
 
 Use `moon ide doc <symbol>` for locally resolvable symbol documentation. `moon doc <symbol>` supports the same lookup only as a deprecated compatibility form.
 
