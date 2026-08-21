@@ -8,6 +8,8 @@ import {
 // Values
 pub fn decode_header(BytesView) -> Result[Header, DecodeError]
 
+pub fn decode_mapped_address(BytesView) -> Result[TransportAddress, AddressError]
+
 pub fn decode_message(BytesView) -> Result[Message, DecodeError]
 
 pub fn decode_message_type(UInt) -> Result[(Method, MessageClass), MessageTypeError]
@@ -35,6 +37,9 @@ pub(all) enum AddressError {
   InvalidIpv4Length
   InvalidIpv6Length
   PortOutOfRange
+  InvalidMappedAddressLength
+  InvalidReservedByte
+  InvalidAddressFamily
 } derive(Eq, @debug.Debug)
 
 pub struct AttributeFrame {
