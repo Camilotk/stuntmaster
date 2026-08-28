@@ -1,0 +1,41 @@
+///|
+/// Why a transaction ended in `Effect::EmitProtocolError` rather than
+/// `Effect::EmitSuccess`.
+pub(all) enum ProtocolErrorReason {
+  /// The server returned a STUN error response; `ERROR-CODE` decoded cleanly.
+  ServerError(@protocol.ErrorCode)
+  /// A response correlated to the transaction but could not be decoded
+  /// (e.g. an error response missing/mangling `ERROR-CODE`).
+  MalformedResponse
+  /// The transport layer reported a send/receive failure.
+  TransportFailure
+  /// A long-term-credential challenge loop exceeded its retry budget.
+  AuthenticationFailed
+} derive(Eq, @debug.Debug)
+
+///|
+/// Everything the engine can ask the outside world to do. The engine never
+/// performs any of these itself — a transport driver (Phase 11+) executes
+/// `SendDatagram`/`ScheduleTimer`/`CancelTimer` against real sockets and
+/// clocks, and a caller observes `EmitSuccess`/`EmitProtocolError`/
+/// `EmitTimeout` as the outcome of a transaction.
+pub(all) enum Effect {
+  /// Send `message` to `destination`.
+  SendDatagram(Bytes, @protocol.TransportAddress)
+  /// Arrange for `Event::TimerFired(TimerId)` to be delivered after `Duration`.
+  ScheduleTimer(TimerId, Duration)
+  /// A previously scheduled timer no longer matters; cancel it if possible.
+  ///
+  /// This is an optimization, not a correctness requirement — the generation
+  /// guard in `timer_guard.mbt` makes a late `TimerFired` for a cancelled
+  /// timer a no-op regardless of whether the driver actually cancels it.
+  CancelTimer(TimerId)
+  /// The transaction completed successfully; `message` is the full decoded
+  /// success response so callers can extract method-specific results (e.g.
+  /// `binding.mbt::extract_mapped_address`).
+  EmitSuccess(@protocol.TransactionId, @protocol.Message)
+  /// The transaction failed for a protocol-level reason.
+  EmitProtocolError(@protocol.TransactionId, ProtocolErrorReason)
+  /// The transaction exhausted its retransmission budget with no response.
+  EmitTimeout(@protocol.TransactionId)
+} derive(Eq, @debug.Debug)

@@ -4,7 +4,10 @@ stuntmaster is the production-grade RFC 8489 STUN stack for MoonBit — proven a
 
 ## Scope
 
-Version 0.2.0 provides a pure RFC 8489 protocol package with:
+Version 0.2.2 provides a pure RFC 8489 protocol package and a
+protocol-independent STUN transaction engine.
+
+`protocol`:
 
 - fixed-header, message-type, attribute-frame, and generic message codecs;
 - IPv4 and IPv6 MAPPED-ADDRESS, XOR-MAPPED-ADDRESS, and ALTERNATE-SERVER values;
@@ -15,9 +18,18 @@ Version 0.2.0 provides a pure RFC 8489 protocol package with:
 - security-attribute order validation; and
 - complete RFC 5769 request and IPv4/IPv6 response vectors.
 
-Networking, DNS, timers, retransmission policy, secure transaction-ID generation,
-PRECIS processing, password-algorithm negotiation, and SHA-256 long-term key
-derivation are outside this release.
+`engine`:
+
+- an I/O-free, clock-free event/effect transaction state machine (`Engine::handle`);
+- transaction tracking, response correlation, and RFC 8489 §6.2.1 retransmission timing;
+- a generation-based guard against stale retransmission timers;
+- an injectable transaction-ID source, with a deterministic generator for tests; and
+- unauthenticated and short-/long-term-authenticated Binding transaction flows,
+  including inbound MESSAGE-INTEGRITY verification on responses.
+
+Real sockets/DNS, a secure production transaction-ID generator, PRECIS processing,
+password-algorithm negotiation, and SHA-256 long-term key derivation are outside
+this release.
 
 ## Installation
 

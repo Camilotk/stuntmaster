@@ -1,0 +1,111 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+stuntmaster is a production-grade RFC 8489 STUN stack for MoonBit, proven against every RFC 5769 vector. It is organized as independent MoonBit packages layered from the wire format up:
+
+- `protocol` — pure RFC 8489 wire model: header/message/attribute codecs, addresses, authentication, message integrity, fingerprint. No I/O.
+- `engine` — protocol-independent STUN transaction engine (event/effect state machine: transaction tracking, correlation, retransmission, Binding flow). No I/O, no clock, no randomness.
+- `utils/crypto/crc-32` — vendored IEEE CRC-32 used by FINGERPRINT, to avoid a third-party supply-chain dependency.
+- `cmd/main` — reserved for a future CLI entry point; currently empty.
+
+Toolchain audited 2026-08-20 with Moon `0.1.20260819`, MoonC `0.10.9+6e6c44045`, MoonRun `0.1.20260819`. Ensure `~/.moon/bin` is on `PATH` before invoking `moon` (`moon ide` specifically fails without it).
+
+## Commands
+
+Required verification loop for every coherent change (from `DEVELOPMENT.md`):
+
+```sh
+moon fmt
+moon fmt --check
+moon check --deny-warn
+moon test --deny-warn
+moon info && moon fmt   # only when a package's public interface changed; check the .mbti diff
+```
+
+Other common invocations:
+
+```sh
+moon test protocol                       # run one package's tests
+moon test -p engine -f "*retransmission*" # filter tests by glob within a package
+moon test path/to/some_test.mbt          # run tests in one file
+moon test --update                       # refresh snapshot-test expectations
+moon bench                                # same target/warning/package/path selection flags as moon test
+moon coverage analyze > uncovered.log     # see what's not covered by tests
+moon tree                                 # inspect the resolved dependency graph
+moon package --list                       # inspect what a package actually ships
+moon ide doc <symbol>                     # locally resolvable symbol documentation
+moon publish --dry-run                    # always run before `moon publish`
+```
+
+`moon info` regenerates `pkg.generated.mbti` per package (defaults to the `wasm` backend; pass `--target` to inspect a different backend without changing the canonical file). An unchanged `.mbti` after a change means the public surface didn't move — usually a safe refactor.
+
+## Coding conventions (see `AGENTS.md`)
+
+- Files are organized in blocks separated by `///|`; block order within a file is irrelevant, so refactors can proceed block-by-block.
+- Every struct field is private by convention even without explicit visibility modifiers — packages expose accessor functions (e.g. `Header::stun_method(self)`) rather than public fields, and this holds across every wire type in `protocol`. `engine` follows the same pattern for `Transaction`/`TransactionMap`.
+- Deprecated code lives in a package's `deprecated.mbt`.
+- Every package has its own `moon.pkg` declaring its imports; blackbox tests (`*_test.mbt`) implicitly get access to their own package's public API under its `@<package>` alias (e.g. `protocol`'s own tests use `@protocol.X`) — cross-package references always need the `@alias.` prefix, but same-package files can use unqualified names.
+- Prefer `assert_eq` or `assert_true(pattern is Pattern(...))` for stable results; for structured debugging output use `derive(Debug)` + `debug_inspect` rather than `derive(Show)`.
+- MoonBit type aliases use `pub type Alias = Type` (the old `typealias Type as Alias` syntax is deprecated).
+
+### MoonBit toolchain gotchas (this pinned version)
+
+Surfaced empirically while building `engine`; not written down anywhere else, so re-discovering them costs a `moon check` round-trip each time:
+
+- `not(x)` is deprecated — use `!x`.
+- `@ref.Ref::new(x)` is deprecated — construct with `@ref.Ref::Ref(x)`.
+- `Option::is_empty()` is deprecated for a `None`/`Some` check — use `x is None` / `x is Some(_)`.
+- `Array` has no `+`/`op_add` operator; concatenate with `.add(...)` (e.g. `cancel_effects.add(more_effects)`).
+- `Array::retain(self, (T) -> Bool raise?) -> Unit` mutates in place — this is how `TransactionMap::remove` works without rebuilding the array.
+- `Map[K, V]` (the builtin hash map) requires `K : Hash`; you cannot add a `Hash` impl for a type unless either the trait or the type is defined in your own package (MoonBit's orphan rule) — this is why `engine/transaction_map.mbt` uses a linear-scan `Array` instead of a `Map` keyed on `protocol.TransactionId`.
+- A same-package `fn`/`enum` variant (no `pub`) is visible unqualified from every other file in that package, but a *different* package — including a package's own blackbox `*_test.mbt` files, which compile as a separate test package — must qualify every reference with `@<alias>.`, even for a bare enum variant used as a value (e.g. `@protocol.Request`, not `Request`).
+
+## Architecture notes
+
+### `protocol` package
+
+Layered codec built from `wire.mbt`'s low-level `read_u16`/`write_u32`-style helpers up through `header.mbt` (fixed 20-byte header + `TransactionId`), `attribute.mbt` (generic TLV attribute-frame parsing with 4-byte padding), and `message.mbt` (ties header + attributes into `Message`, with `encode_message`/`decode_message` as the top-level codec entry points). `protocol.mbt` defines the message-type bit-packing (`Method`/`MessageClass` <-> the 14-bit STUN type field) and `TransactionId` (96-bit, no public byte accessor — see below).
+
+Security-sensitive logic is split by concern and composed together rather than duplicated:
+- `authentication.mbt` derives short-term (`ShortTermCredential`) and legacy-MD5 long-term (`LongTermCredentialKey`) keys, and appends/verifies `MESSAGE-INTEGRITY`/`MESSAGE-INTEGRITY-SHA256` via a shared internal `IntegrityAlgorithm`.
+- `security_order.mbt` validates attribute ordering (integrity attributes before `FINGERPRINT`, no duplicates, no `MESSAGE-INTEGRITY` after `-SHA256`) and is invoked both when appending a new security attribute and when verifying one.
+- `message_integrity.mbt`'s `verify_preferred_message_integrity` verifies SHA-256 when present (never downgrading an invalid SHA-256 to SHA-1) and returns the count of attributes authenticated by the HMAC — attributes at or after that boundary are not authenticated.
+- `fingerprint.mbt` (backed by the vendored `utils/crypto/crc-32`) detects corruption/multiplexing mistakes only; it is not authentication.
+- `crypto_backend.mbt` adapts `moonbitlang/x/crypto` (which only exposes SHA-1 as a one-shot hash) into the buffered `CryptoHasher` shape HMAC needs.
+
+`address.mbt` implements `MAPPED-ADDRESS`/`XOR-MAPPED-ADDRESS`/`ALTERNATE-SERVER` (IPv4 + IPv6), with XOR-ing against the magic cookie + transaction ID done in one shared `xor_ipv6_bytes` helper reused by encode and decode. `text_attribute.mbt` and `error_attribute.mbt` cover `USERNAME`/`REALM`/`NONCE`/`SOFTWARE` and `ERROR-CODE`/`UNKNOWN-ATTRIBUTES` respectively. `rfc5769_test.mbt` is the canonical proof the whole stack composes correctly — it decodes real RFC 5769 packets and round-trips integrity + fingerprint over them.
+
+Generic decoding retains attribute values as *views* into the input buffer (no copy) and ignores bytes beyond the header's declared length. Generic encoding zero-pads and never recomputes an existing integrity/fingerprint attribute — callers must regenerate those through the security APIs after any mutation.
+
+### `engine` package
+
+A pure event/effect state machine: `Engine::handle(event) -> Array[Effect]` is the only entry point, and nothing in the package touches a socket, a clock, or a source of randomness — a future `transport` package (not yet built) will translate `Effect`s to real I/O and real events back into `Event`s.
+
+- `events.mbt` / `effects.mbt` define the vocabulary (`Event`, `Effect`, `TimerId`, `Duration`, `OutboundRequest`).
+- `transaction_map.mbt` tracks `Transaction`s by `TransactionId` using a **linear-scan `Array`, not a `HashMap`** — `protocol.TransactionId` deliberately has no public byte accessor (consistent with the encapsulation convention above), and MoonBit's orphan rule blocks `engine` from implementing `Hash` for a type it doesn't own. This is documented inline in `transaction_map.mbt`.
+- `correlation.mbt`'s `correlate()` is a pure validator: any failure (unknown id, wrong message class, method mismatch, not-pending) leaves the transaction map completely untouched.
+- `retransmission.mbt` implements RFC 8489 §6.2.1 timing (default: 500ms doubling for 6 retransmits, then an 8s final quiet period — 39.5s total, matching the RFC's own example) as a pure function of `RetransmissionPolicy` + send count; nothing here reads a real clock.
+- `timer_guard.mbt` is the key correctness mechanism tying timers to transaction lifecycle: every call to `Transaction::schedule_timer` bumps a per-transaction generation counter, and a `TimerFired` event is dropped unless its generation matches. This matters beyond simple cancellation — a long-term-credential challenge retry (`authenticated_binding.mbt`) sends a new request and reschedules a timer *while staying `Pending`*, so a `state != Pending` check alone would not catch the old, now-superseded timer.
+- `transaction_id_source.mbt` defines the `TransactionIdSource` seam (`() -> TransactionId`) that every transaction-starting entry point takes as a parameter rather than owning internally; the deterministic `sequential_transaction_id_source` is for tests only.
+- `binding.mbt` and `authenticated_binding.mbt` build the unauthenticated and authenticated Binding flows on top of everything above. `authenticated_binding.mbt` hooks into `binding.mbt`'s error-response handling via `maybe_retry_challenge`, an extension point that returns `None` to fall through to plain failure unless the transaction carries a `LongTerm` credential and the response is a fresh, retryable `401`/`438`.
+
+Implicit design invariants worth preserving when extending `engine` (none of these are enforced by the type system, so a careless addition can silently violate them):
+
+- **`Engine::handle` is the only place that mutates a transaction.** `start_binding`/`start_authenticated_binding` never touch `TransactionMap` themselves — they build an `OutboundRequest` and call `engine.handle(SendRequested(request))`, going through the same pipeline as every other event. Keep new transaction-starting flows (future STUN methods, Phase 9+) shaped the same way rather than adding side-door mutation methods on `Engine`.
+- **`Engine` itself carries no defaults.** It holds only a `TransactionMap` — no default `RetransmissionPolicy`, no default credential. Every value that varies per-transaction (`policy`, `credential`, `challenge_retry_limit`) travels explicitly through `OutboundRequest`, so concurrent transactions can run under different policies/credentials without any shared mutable config on `Engine`.
+- **`Effect::EmitSuccess` carries the raw `@protocol.Message`, not a pre-extracted result.** The engine has no opinion on what a successful response *means* for a given method — `binding.mbt::extract_mapped_address` does that translation as a separate step the caller invokes on the message from the effect. This keeps `Effect` stable as more STUN methods are added later; don't special-case a method's result shape into the `Effect` enum itself.
+- **A long-term-credential challenge retry reuses the original `TransactionId`** rather than minting a new one for the retried request (see the comment in `authenticated_binding.mbt::retry_with_challenge`). This is a deliberate deviation from some real-world stacks, chosen so a `BindingHandle` stays valid across a challenge round-trip without the caller having to re-correlate. If a future change makes retries mint a fresh id, `BindingHandle`/the public client API will need to account for the handle changing mid-flight.
+- **Per-entry-point error enums** (`StartBindingError`, `AuthenticatedBindingError`, `MappedAddressError`, `CorrelationError`, ...) rather than one engine-wide error type — mirrors `protocol`'s per-concern error enums. A later stabilization pass is expected to unify these into one public error taxonomy; don't preempt that by inventing a shared error type piecemeal now.
+
+### Dependencies
+
+Cryptography and async I/O are kept behind narrow internal adapters (see `DEPENDENCIES.md` for the full audit table): `moonbitlang/x@0.5.1` supplies SHA-1/SHA-256/MD5/HMAC; CRC-32 is vendored rather than pulled in as a dependency; secure random bytes and an async runtime (`moonbitlang/async`, needed for native UDP/TCP/TLS/timers) are still unresolved and must not leak into `protocol` or `engine` — only into future transport packages.
+
+## Testing conventions
+
+All blackbox test files in a package directory (`*_test.mbt`) compile together as one test package, so helpers defined in one file are visible, unqualified, in every sibling test file. `engine`'s tests use this deliberately: `test_helpers_test.mbt` holds the shared builders (`fresh_transaction_id(seed : Byte)` — fills all 12 id bytes with one byte, for readable fixed test ids; `loopback_destination()`; `build_success_response`/`build_error_response`/`build_challenge_response` — hand-encode a real wire message via `protocol`'s own codec rather than mocking one), and every other `engine/*_test.mbt` file calls into them unqualified. Add new shared fixtures there rather than duplicating a builder per test file.
+
+Tests drive the engine purely through synthetic `Event`s/`OutboundRequest`s and assert on the exact `Array[Effect]` returned (down to byte contents and millisecond intervals) — there is no mock transport layer anywhere, by design (see `engine`'s no-I/O invariant above). When a test needs to inspect state after a step, it reads back through `engine.transactions().find(id).unwrap()`, never by threading a hand-built `Transaction` around.

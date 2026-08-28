@@ -1,0 +1,201 @@
+///|
+/// Handle returned by `start_binding`/`start_authenticated_binding`,
+/// letting a caller identify which transaction a later `Effect` refers to.
+pub struct BindingHandle {
+  transaction_id : @protocol.TransactionId
+} derive(Eq, @debug.Debug)
+
+///|
+pub fn BindingHandle::transaction_id(
+  self : BindingHandle,
+) -> @protocol.TransactionId {
+  self.transaction_id
+}
+
+///|
+pub(all) enum StartBindingError {
+  EncodeFailed(@protocol.EncodeError)
+  /// `generate_id` produced a `TransactionId` already tracked by `engine`
+  /// (colliding with an in-flight or not-yet-cleaned-up transaction), so
+  /// nothing was sent. Distinct from a silent-looking success so a caller
+  /// never waits forever on a `BindingHandle` for a request that never went
+  /// out.
+  DuplicateTransactionId
+} derive(Eq, @debug.Debug)
+
+///|
+/// Builds and encodes a plain Binding Request carrying `attributes`. Shared
+/// by every place that constructs one on the wire: the initial request in
+/// `start_binding`/`start_authenticated_binding`, and the signed retry in
+/// `authenticated_binding.mbt::retry_with_challenge`.
+fn build_binding_request(
+  transaction_id : @protocol.TransactionId,
+  attributes : ArrayView[@protocol.AttributeFrame],
+) -> Result[Bytes, @protocol.EncodeError] {
+  let message = match
+    @protocol.Message::new(Binding, Request, transaction_id, attributes) {
+    Ok(value) => value
+    Err(error) => return Err(error)
+  }
+  @protocol.encode_message(message)
+}
+
+///|
+/// Starts an unauthenticated STUN Binding transaction: allocates a fresh
+/// transaction id, builds and encodes the Binding Request, and hands it to
+/// the engine. Returns the handle plus the initial effects (encode already
+/// done — send + schedule the first retransmission timer).
+pub fn start_binding(
+  engine : Engine,
+  generate_id : TransactionIdSource,
+  destination : @protocol.TransportAddress,
+  policy : RetransmissionPolicy,
+) -> Result[(BindingHandle, Array[Effect]), StartBindingError] {
+  let transaction_id = generate_id()
+  let empty_attributes : Array[@protocol.AttributeFrame] = []
+  let encoded = match
+    build_binding_request(transaction_id, empty_attributes[:]) {
+    Ok(value) => value
+    Err(error) => return Err(EncodeFailed(error))
+  }
+  let request = OutboundRequest::new(
+    transaction_id,
+    Binding,
+    destination,
+    encoded,
+    policy,
+    NoCredential,
+    0,
+  )
+  let effects = engine.handle(SendRequested(request))
+  if effects.is_empty() {
+    Err(DuplicateTransactionId)
+  } else {
+    Ok((BindingHandle::{ transaction_id, }, effects))
+  }
+}
+
+///|
+/// Decodes inbound bytes, correlates them to a pending transaction
+/// (`correlate`), and interprets the result as a Binding response. Any
+/// decode or correlation failure is silently dropped, per `correlate`'s
+/// contract — and so is a correlated response that fails `MESSAGE-INTEGRITY`
+/// verification
+/// when `transaction` carries a credential (`authenticated_binding.mbt`'s
+/// `verify_response_integrity`): a forged response must not be able to
+/// complete, fail, or otherwise disturb an authenticated transaction.
+fn Engine::handle_message_received(
+  self : Engine,
+  bytes : Bytes,
+) -> Array[Effect] {
+  match @protocol.decode_message(bytes[:]) {
+    Err(_) => []
+    Ok(message) =>
+      match correlate(self.transactions, message) {
+        Err(_) => []
+        Ok(transaction) =>
+          if !verify_response_integrity(transaction, bytes) {
+            []
+          } else {
+            binding_response_effects(transaction, message)
+          }
+      }
+  }
+}
+
+///|
+fn binding_response_effects(
+  transaction : Transaction,
+  message : @protocol.Message,
+) -> Array[Effect] {
+  match message.header().message_class() {
+    @protocol.SuccessResponse => {
+      let cancel = transaction.cancel_current_timer()
+      transaction.state = Completed
+      cancel.add([EmitSuccess(transaction.transaction_id, message)])
+    }
+    @protocol.ErrorResponse => handle_error_response(transaction, message)
+    _ => []
+  }
+}
+
+///|
+/// Handles a correlated STUN error response. `authenticated_binding.mbt`
+/// hooks in here via `maybe_retry_challenge` to turn a 401/438 on a
+/// long-term-credential transaction into a signed retry instead of a hard
+/// failure; every other case (no credential, non-auth error, exhausted
+/// retry budget, malformed challenge) falls through to a plain
+/// `EmitProtocolError`.
+fn handle_error_response(
+  transaction : Transaction,
+  message : @protocol.Message,
+) -> Array[Effect] {
+  match maybe_retry_challenge(transaction, message) {
+    Some(effects) => effects
+    None => {
+      let cancel = transaction.cancel_current_timer()
+      transaction.state = Failed
+      cancel.add([
+        EmitProtocolError(
+          transaction.transaction_id,
+          extract_error_reason(message),
+        ),
+      ])
+    }
+  }
+}
+
+///|
+fn extract_error_reason(message : @protocol.Message) -> ProtocolErrorReason {
+  match find_error_code(message) {
+    Some(error_code) => ServerError(error_code)
+    None => MalformedResponse
+  }
+}
+
+///|
+fn find_error_code(message : @protocol.Message) -> @protocol.ErrorCode? {
+  for attribute in message.attributes() {
+    if attribute.attribute_type() == 0x0009U {
+      return match @protocol.decode_error_code(attribute) {
+        Ok(value) => Some(value)
+        Err(_) => None
+      }
+    }
+  }
+  None
+}
+
+///|
+pub(all) enum MappedAddressError {
+  MissingMappedAddress
+  AddressDecodeFailed(@protocol.AddressError)
+} derive(Eq, @debug.Debug)
+
+///|
+/// Extracts the mapped endpoint from a Binding success response, preferring
+/// `XOR-MAPPED-ADDRESS` and falling back to the legacy `MAPPED-ADDRESS`.
+/// Callers pull this from the `Message` carried by `Effect::EmitSuccess`.
+pub fn extract_mapped_address(
+  transaction_id : @protocol.TransactionId,
+  message : @protocol.Message,
+) -> Result[@protocol.TransportAddress, MappedAddressError] {
+  for attribute in message.attributes() {
+    if attribute.attribute_type() == 0x0020U {
+      return match
+        @protocol.decode_xor_mapped_address(attribute.value(), transaction_id) {
+        Ok(address) => Ok(address)
+        Err(error) => Err(AddressDecodeFailed(error))
+      }
+    }
+  }
+  for attribute in message.attributes() {
+    if attribute.attribute_type() == 0x0001U {
+      return match @protocol.decode_mapped_address(attribute.value()) {
+        Ok(address) => Ok(address)
+        Err(error) => Err(AddressDecodeFailed(error))
+      }
+    }
+  }
+  Err(MissingMappedAddress)
+}
