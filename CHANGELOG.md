@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.2 - 2026-08-28
+
+- Added `engine`, a protocol-independent STUN transaction engine: an
+  event/effect state machine (`Engine::handle`) with no I/O, clock, or
+  randomness of its own.
+- Added transaction tracking, response correlation, RFC 8489 §6.2.1
+  retransmission timing, and a generation-based guard against stale timers.
+- Added an injectable transaction-ID source, with a deterministic generator
+  for tests; a secure production generator is not yet included.
+- Added unauthenticated and short-/long-term-authenticated Binding
+  transaction flows, including inbound MESSAGE-INTEGRITY verification on
+  responses once a credential's key is established.
+
 ## 0.2.1 - 2026-08-21
 
 - Vendored IEEE CRC-32 into `utils/crypto/crc-32` and removed `cc06b/mooncry` dependency; no protocol API change.
