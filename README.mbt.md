@@ -4,8 +4,9 @@ stuntmaster is the production-grade RFC 8489 STUN stack for MoonBit — proven a
 
 ## Scope
 
-Version 0.2.2 provides a pure RFC 8489 protocol package and a
-protocol-independent STUN transaction engine.
+Version 0.2.3 provides a pure RFC 8489 protocol package, a
+protocol-independent STUN transaction engine, and RFC 7983 packet
+demultiplexing.
 
 `protocol`:
 
@@ -27,6 +28,13 @@ protocol-independent STUN transaction engine.
 - unauthenticated and short-/long-term-authenticated Binding transaction flows,
   including inbound MESSAGE-INTEGRITY verification on responses.
 
+`mux`:
+
+- RFC 7983 §7 first-byte demultiplexing into STUN, DTLS, TURN ChannelData,
+  RTP, or RTCP, with an `Unknown` fallback for short or unrecognized input;
+- STUN classification confirmed by the RFC 8489 magic cookie; RTP/RTCP
+  disambiguated by the RFC 5761 §4 RTCP packet-type range.
+
 Real sockets/DNS, a secure production transaction-ID generator, PRECIS processing,
 password-algorithm negotiation, and SHA-256 long-term key derivation are outside
 this release.
@@ -34,7 +42,7 @@ this release.
 ## Installation
 
 ```sh
-moon add Camilotk/stuntmaster@0.2.0
+moon add Camilotk/stuntmaster@0.2.3
 ```
 
 Import the protocol package from `Camilotk/stuntmaster/protocol`.

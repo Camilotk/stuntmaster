@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3 - 2026-09-02
+
+- Added `mux`, RFC 7983 first-byte demultiplexing: classifies an inbound
+  datagram as STUN, DTLS, TURN ChannelData, RTP, or RTCP (with an `Unknown`
+  fallback) using only leading bytes, no full protocol parsing. Depends
+  only on `protocol` (for the STUN magic cookie) and raw bytes.
+
 ## 0.2.2 - 2026-08-28
 
 - Added `engine`, a protocol-independent STUN transaction engine: an
