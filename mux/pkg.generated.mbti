@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Camilotk/stuntmaster/mux"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn classify(Bytes) -> PacketClass
+
+// Errors
+
+// Types and methods
+pub struct MuxPackage {
+}
+
+pub(all) enum PacketClass {
+  Stun
+  Dtls
+  TurnChannelData
+  Rtp
+  Rtcp
+  Unknown
+} derive(Eq, @debug.Debug)
+
+// Type aliases
+
+// Traits
