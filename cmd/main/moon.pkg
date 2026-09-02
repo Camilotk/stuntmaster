@@ -1,0 +1,13 @@
+import {
+  "moonbitlang/core/ref",
+  "moonbitlang/async/fs",
+  "Camilotk/stuntmaster/protocol",
+  "Camilotk/stuntmaster/engine",
+}
+
+import {
+  "moonbitlang/core/test",
+  "moonbitlang/async",
+} for "test"
+
+supported_targets = "+native"
