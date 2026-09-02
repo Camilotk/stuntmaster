@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.4 - 2026-09-02
+
+- Added `moonbitlang/async@0.21.0` as a native-only dependency (`cmd/main`,
+  the reserved CLI entry point), scoped so it cannot leak into `protocol` or
+  `engine`; a smoke test proves the runtime starts and an async function can
+  be awaited.
+- Added the production `TransactionId` generator for the seam left by the
+  transaction engine's injectable id source: `cmd/main/secure_transaction_id.mbt`
+  sources OS-grade secure randomness from `/dev/urandom` and fails loudly
+  rather than degrading if that source is ever exhausted.
+
 ## 0.2.3 - 2026-09-02
 
 - Added `mux`, RFC 7983 first-byte demultiplexing: classifies an inbound
