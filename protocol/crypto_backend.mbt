@@ -52,6 +52,11 @@ fn md5_digest(data : BytesView) -> Bytes {
 }
 
 ///|
+fn sha256_digest(data : BytesView) -> Bytes {
+  Bytes::from_array(@crypto.sha256(data))
+}
+
+///|
 fn hmac_sha1(key : BytesView, message : BytesView) -> Bytes {
   Bytes::from_array(@crypto.hmac(Sha1Hasher::new(), key, message))
 }

@@ -20,6 +20,18 @@ pub(all) enum AttributeValueError {
   InvalidErrorCode
   InvalidErrorCodeLength
   InvalidUnknownAttributesLength
+  /// The frame's type is not the attribute this decoder handles.
+  UnexpectedAttributeType
+  /// USERHASH must be exactly 32 bytes (RFC 8489 §14.4).
+  InvalidUserhashLength
+  /// PASSWORD-ALGORITHM(S) value shorter than its declared parameters, or
+  /// carrying trailing bytes (RFC 8489 §14.11, §14.12).
+  InvalidPasswordAlgorithmLength
+  /// A password algorithm number or parameter length above 16 bits.
+  PasswordAlgorithmOutOfRange
+  /// ALTERNATE-DOMAIN is not a DNS name of 1–255 ASCII characters
+  /// (RFC 8489 §14.16).
+  InvalidAlternateDomain
 } derive(Eq, @debug.Debug)
 
 ///|

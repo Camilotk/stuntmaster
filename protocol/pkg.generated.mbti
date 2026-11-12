@@ -72,6 +72,8 @@ pub fn decode_text_attribute(AttributeFrame) -> Result[TextAttribute, AttributeV
 
 pub fn decode_unknown_attributes(AttributeFrame) -> Result[UnknownAttributes, AttributeValueError]
 
+pub fn decode_userhash(AttributeFrame) -> Result[Userhash, AttributeValueError]
+
 pub fn decode_xor_mapped_address(BytesView, TransactionId) -> Result[TransportAddress, AddressError]
 
 pub fn decode_xor_mapped_address_attribute(AttributeFrame, TransactionId) -> Result[TransportAddress, AddressError]
@@ -100,6 +102,8 @@ pub fn encode_text_attribute(TextAttribute) -> Result[AttributeFrame, EncodeErro
 
 pub fn encode_unknown_attributes(UnknownAttributes) -> Result[AttributeFrame, EncodeError]
 
+pub fn encode_userhash(Userhash) -> AttributeFrame
+
 pub fn encode_xor_mapped_address(TransportAddress, TransactionId) -> Result[Bytes, AddressError]
 
 pub fn encode_xor_mapped_address_attribute(TransportAddress, TransactionId) -> Result[AttributeFrame, AddressError]
@@ -117,6 +121,8 @@ pub fn parse_attribute_frames(BytesView) -> Result[Array[AttributeFrame], Decode
 pub let rfc8489_attribute_types : ReadOnlyArray[UInt]
 
 pub let transaction_id_size : Int
+
+pub let userhash_size : Int
 
 pub fn validate_security_attribute_order(ArrayView[AttributeFrame]) -> Result[Unit, SecurityAttributeOrderError]
 
@@ -150,6 +156,11 @@ pub(all) enum AttributeValueError {
   InvalidErrorCode
   InvalidErrorCodeLength
   InvalidUnknownAttributesLength
+  UnexpectedAttributeType
+  InvalidUserhashLength
+  InvalidPasswordAlgorithmLength
+  PasswordAlgorithmOutOfRange
+  InvalidAlternateDomain
 } derive(Eq, @debug.Debug)
 
 pub(all) enum AuthenticationError {
@@ -355,6 +366,14 @@ pub struct UnknownAttributes {
 } derive(Eq, @debug.Debug)
 pub fn UnknownAttributes::new(ArrayView[UInt]) -> Result[Self, EncodeError]
 pub fn UnknownAttributes::values(Self) -> ReadOnlyArray[UInt]
+
+pub struct Userhash {
+  bytes : Bytes
+} derive(Eq, @debug.Debug)
+pub fn Userhash::bytes(Self) -> BytesView
+pub fn Userhash::compute(StringView, StringView) -> Self
+pub fn Userhash::from_bytes(BytesView) -> Result[Self, AttributeValueError]
+pub fn Userhash::matches(Self, Self) -> Bool
 
 pub(all) enum VerifiedIntegrityAlgorithm {
   LegacySha1

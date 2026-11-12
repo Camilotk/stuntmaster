@@ -40,6 +40,13 @@
   XOR-MAPPED-ADDRESS) and `build_binding_error_response` (leads with
   ERROR-CODE), returning `Result[Message, BindingBuildError]`. The engine's
   private request builder now delegates to it.
+- Added USERHASH (RFC 8489 §14.4): `Userhash::compute(username, realm)` =
+  SHA-256 of the exact UTF-8 bytes (callers apply OpaqueString first),
+  `Userhash::matches` (constant time), `encode_userhash`/`decode_userhash`.
+  `AttributeValueError` gained `UnexpectedAttributeType`,
+  `InvalidUserhashLength`, `InvalidPasswordAlgorithmLength`,
+  `PasswordAlgorithmOutOfRange` and `InvalidAlternateDomain` (additive;
+  exhaustive matches downstream need new arms).
 
 ## 0.2.4 - 2026-09-02
 
