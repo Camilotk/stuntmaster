@@ -15,6 +15,40 @@ pub fn Message::attributes(self : Message) -> ReadOnlyArray[AttributeFrame] {
 }
 
 ///|
+/// The first attribute of `attribute_type`, if any. RFC 8489 §6.3: when a
+/// message contains more than one instance of an attribute, only the first
+/// is processed — every lookup in this library goes through this helper so
+/// that rule is applied uniformly.
+pub fn Message::find_attribute(
+  self : Message,
+  attribute_type : UInt,
+) -> AttributeFrame? {
+  for attribute in self.attributes {
+    if attribute.attribute_type == attribute_type {
+      return Some(attribute)
+    }
+  }
+  None
+}
+
+///|
+/// Every attribute of `attribute_type`, in wire order. Intended for
+/// diagnostics and duplicate detection; protocol processing should use
+/// `find_attribute`.
+pub fn Message::find_attributes(
+  self : Message,
+  attribute_type : UInt,
+) -> Array[AttributeFrame] {
+  let matches : Array[AttributeFrame] = []
+  for attribute in self.attributes {
+    if attribute.attribute_type == attribute_type {
+      matches.push(attribute)
+    }
+  }
+  matches
+}
+
+///|
 fn encoded_body_length(
   attributes : ReadOnlyArray[AttributeFrame],
 ) -> Result[Int, EncodeError] {

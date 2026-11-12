@@ -155,15 +155,14 @@ fn extract_error_reason(message : @protocol.Message) -> ProtocolErrorReason {
 
 ///|
 fn find_error_code(message : @protocol.Message) -> @protocol.ErrorCode? {
-  for attribute in message.attributes() {
-    if attribute.attribute_type() == 0x0009U {
-      return match @protocol.decode_error_code(attribute) {
+  match message.find_attribute(@protocol.attribute_error_code) {
+    Some(attribute) =>
+      match @protocol.decode_error_code(attribute) {
         Ok(value) => Some(value)
         Err(_) => None
       }
-    }
+    None => None
   }
-  None
 }
 
 ///|
@@ -180,22 +179,21 @@ pub fn extract_mapped_address(
   transaction_id : @protocol.TransactionId,
   message : @protocol.Message,
 ) -> Result[@protocol.TransportAddress, MappedAddressError] {
-  for attribute in message.attributes() {
-    if attribute.attribute_type() == 0x0020U {
+  match message.find_attribute(@protocol.attribute_xor_mapped_address) {
+    Some(attribute) =>
       return match
         @protocol.decode_xor_mapped_address(attribute.value(), transaction_id) {
         Ok(address) => Ok(address)
         Err(error) => Err(AddressDecodeFailed(error))
       }
-    }
+    None => ()
   }
-  for attribute in message.attributes() {
-    if attribute.attribute_type() == 0x0001U {
-      return match @protocol.decode_mapped_address(attribute.value()) {
+  match message.find_attribute(@protocol.attribute_mapped_address) {
+    Some(attribute) =>
+      match @protocol.decode_mapped_address(attribute.value()) {
         Ok(address) => Ok(address)
         Err(error) => Err(AddressDecodeFailed(error))
       }
-    }
+    None => Err(MissingMappedAddress)
   }
-  Err(MissingMappedAddress)
 }

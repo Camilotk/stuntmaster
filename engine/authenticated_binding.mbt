@@ -199,16 +199,14 @@ fn find_text_value(
   message : @protocol.Message,
   attribute_type : UInt,
 ) -> @protocol.WireText? {
-  for attribute in message.attributes() {
-    if attribute.attribute_type() == attribute_type {
-      return match
-        @protocol.WireText::from_bytes(attribute.value().to_owned()) {
+  match message.find_attribute(attribute_type) {
+    Some(attribute) =>
+      match @protocol.WireText::from_bytes(attribute.value().to_owned()) {
         Ok(text) => Some(text)
         Err(_) => None
       }
-    }
+    None => None
   }
-  None
 }
 
 ///|

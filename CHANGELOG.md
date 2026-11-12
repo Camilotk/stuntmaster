@@ -29,6 +29,9 @@
   (type < 0x8000), and `Message::unknown_comprehension_required(known)` which
   returns the unknown comprehension-required types in first-occurrence order
   without duplicates — the exact UNKNOWN-ATTRIBUTES payload for a 420.
+- Added `Message::find_attribute` (first occurrence, per RFC 8489 §6.3) and
+  `Message::find_attributes`; `engine`'s ERROR-CODE, (XOR-)MAPPED-ADDRESS and
+  REALM/NONCE lookups now use them instead of private scan loops.
 
 ## 0.2.4 - 2026-09-02
 

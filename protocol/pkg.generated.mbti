@@ -239,6 +239,8 @@ pub struct Message {
   attributes : ReadOnlyArray[AttributeFrame]
 } derive(Eq, @debug.Debug)
 pub fn Message::attributes(Self) -> ReadOnlyArray[AttributeFrame]
+pub fn Message::find_attribute(Self, UInt) -> AttributeFrame?
+pub fn Message::find_attributes(Self, UInt) -> Array[AttributeFrame]
 pub fn Message::header(Self) -> Header
 pub fn Message::new(Method, MessageClass, TransactionId, ArrayView[AttributeFrame]) -> Result[Self, EncodeError]
 pub fn Message::unknown_comprehension_required(Self, ArrayView[UInt]) -> Array[UInt]
