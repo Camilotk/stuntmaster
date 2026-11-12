@@ -40,6 +40,14 @@ pub let attribute_username : UInt
 
 pub let attribute_xor_mapped_address : UInt
 
+pub fn build_binding_error_response(TransactionId, ErrorCode, ArrayView[AttributeFrame]) -> Result[Message, BindingBuildError]
+
+pub fn build_binding_indication(TransactionId, ArrayView[AttributeFrame]) -> Result[Message, BindingBuildError]
+
+pub fn build_binding_request(TransactionId, ArrayView[AttributeFrame]) -> Result[Message, BindingBuildError]
+
+pub fn build_binding_success_response(TransactionId, TransportAddress, ArrayView[AttributeFrame]) -> Result[Message, BindingBuildError]
+
 pub fn decode_alternate_server(AttributeFrame) -> Result[TransportAddress, AddressError]
 
 pub fn decode_error_code(AttributeFrame) -> Result[ErrorCode, AttributeValueError]
@@ -155,6 +163,11 @@ pub(all) enum AuthenticationError {
   MessageIntegrityAlreadyPresent
   MissingMessageIntegrity
   InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
+} derive(Eq, @debug.Debug)
+
+pub(all) enum BindingBuildError {
+  EncodeFailed(EncodeError)
+  AddressFailed(AddressError)
 } derive(Eq, @debug.Debug)
 
 pub(all) enum DecodeError {

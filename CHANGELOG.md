@@ -35,6 +35,11 @@
 - Added frame-level address codecs `encode/decode_mapped_address_attribute`
   and `encode/decode_xor_mapped_address_attribute`, mirroring
   ALTERNATE-SERVER; the bytes-level functions are unchanged.
+- Added `protocol/builders.mbt`: `build_binding_request`,
+  `build_binding_indication`, `build_binding_success_response` (leads with
+  XOR-MAPPED-ADDRESS) and `build_binding_error_response` (leads with
+  ERROR-CODE), returning `Result[Message, BindingBuildError]`. The engine's
+  private request builder now delegates to it.
 
 ## 0.2.4 - 2026-09-02
 

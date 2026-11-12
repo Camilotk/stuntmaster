@@ -33,9 +33,12 @@ fn build_binding_request(
   attributes : ArrayView[@protocol.AttributeFrame],
 ) -> Result[Bytes, @protocol.EncodeError] {
   let message = match
-    @protocol.Message::new(Binding, Request, transaction_id, attributes) {
+    @protocol.build_binding_request(transaction_id, attributes) {
     Ok(value) => value
-    Err(error) => return Err(error)
+    // The request builder only ever fails on encode limits; it has no
+    // address to fail on.
+    Err(@protocol.EncodeFailed(error)) => return Err(error)
+    Err(@protocol.AddressFailed(_)) => return Err(@protocol.MessageTooLarge)
   }
   @protocol.encode_message(message)
 }
