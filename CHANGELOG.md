@@ -52,6 +52,9 @@
   parameters, `md5()`/`sha256()` constructors), `PasswordAlgorithms`
   (ordered list with `contains`), and frame codecs. List entries are padded
   to 32 bits on encode; an unpadded final entry is tolerated on decode.
+- Added ALTERNATE-DOMAIN (0x8003, RFC 8489 §14.16): `AlternateDomain::new`
+  validates an RFC 1123 hostname of 1–255 ASCII characters (labels 1–63,
+  letters/digits/hyphen, optional trailing dot), plus frame codecs.
 
 ## 0.2.4 - 2026-09-02
 
