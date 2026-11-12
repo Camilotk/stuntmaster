@@ -144,6 +144,60 @@ pub fn encode_mapped_address(
 }
 
 ///|
+/// Frame-level MAPPED-ADDRESS (0x0001) decoder; rejects any other type.
+pub fn decode_mapped_address_attribute(
+  frame : AttributeFrame,
+) -> Result[TransportAddress, AddressError] {
+  if frame.attribute_type != attribute_mapped_address {
+    return Err(UnexpectedAddressAttribute)
+  }
+  decode_mapped_address(frame.value)
+}
+
+///|
+/// Frame-level MAPPED-ADDRESS (0x0001) encoder.
+pub fn encode_mapped_address_attribute(
+  address : TransportAddress,
+) -> Result[AttributeFrame, AddressError] {
+  let value = match encode_mapped_address(address) {
+    Ok(bytes) => bytes
+    Err(error) => return Err(error)
+  }
+  Ok(AttributeFrame::{
+    attribute_type: attribute_mapped_address,
+    value: value[:],
+  })
+}
+
+///|
+/// Frame-level XOR-MAPPED-ADDRESS (0x0020) decoder; rejects any other type.
+pub fn decode_xor_mapped_address_attribute(
+  frame : AttributeFrame,
+  transaction_id : TransactionId,
+) -> Result[TransportAddress, AddressError] {
+  if frame.attribute_type != attribute_xor_mapped_address {
+    return Err(UnexpectedAddressAttribute)
+  }
+  decode_xor_mapped_address(frame.value, transaction_id)
+}
+
+///|
+/// Frame-level XOR-MAPPED-ADDRESS (0x0020) encoder.
+pub fn encode_xor_mapped_address_attribute(
+  address : TransportAddress,
+  transaction_id : TransactionId,
+) -> Result[AttributeFrame, AddressError] {
+  let value = match encode_xor_mapped_address(address, transaction_id) {
+    Ok(bytes) => bytes
+    Err(error) => return Err(error)
+  }
+  Ok(AttributeFrame::{
+    attribute_type: attribute_xor_mapped_address,
+    value: value[:],
+  })
+}
+
+///|
 pub fn decode_alternate_server(
   frame : AttributeFrame,
 ) -> Result[TransportAddress, AddressError] {

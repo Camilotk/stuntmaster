@@ -32,6 +32,9 @@
 - Added `Message::find_attribute` (first occurrence, per RFC 8489 §6.3) and
   `Message::find_attributes`; `engine`'s ERROR-CODE, (XOR-)MAPPED-ADDRESS and
   REALM/NONCE lookups now use them instead of private scan loops.
+- Added frame-level address codecs `encode/decode_mapped_address_attribute`
+  and `encode/decode_xor_mapped_address_attribute`, mirroring
+  ALTERNATE-SERVER; the bytes-level functions are unchanged.
 
 ## 0.2.4 - 2026-09-02
 

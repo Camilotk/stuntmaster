@@ -50,6 +50,8 @@ pub fn decode_header(BytesView) -> Result[Header, DecodeError]
 
 pub fn decode_mapped_address(BytesView) -> Result[TransportAddress, AddressError]
 
+pub fn decode_mapped_address_attribute(AttributeFrame) -> Result[TransportAddress, AddressError]
+
 pub fn decode_message(BytesView) -> Result[Message, DecodeError]
 
 pub fn decode_message_integrity(AttributeFrame) -> Result[MessageIntegrity, AuthenticationError]
@@ -64,6 +66,8 @@ pub fn decode_unknown_attributes(AttributeFrame) -> Result[UnknownAttributes, At
 
 pub fn decode_xor_mapped_address(BytesView, TransactionId) -> Result[TransportAddress, AddressError]
 
+pub fn decode_xor_mapped_address_attribute(AttributeFrame, TransactionId) -> Result[TransportAddress, AddressError]
+
 pub fn encode_alternate_server(TransportAddress) -> Result[AttributeFrame, AddressError]
 
 pub fn encode_error_code(ErrorCode) -> Result[AttributeFrame, EncodeError]
@@ -73,6 +77,8 @@ pub fn encode_fingerprint(Fingerprint) -> AttributeFrame
 pub fn encode_header(Header) -> Result[Bytes, EncodeError]
 
 pub fn encode_mapped_address(TransportAddress) -> Result[Bytes, AddressError]
+
+pub fn encode_mapped_address_attribute(TransportAddress) -> Result[AttributeFrame, AddressError]
 
 pub fn encode_message(Message) -> Result[Bytes, EncodeError]
 
@@ -87,6 +93,8 @@ pub fn encode_text_attribute(TextAttribute) -> Result[AttributeFrame, EncodeErro
 pub fn encode_unknown_attributes(UnknownAttributes) -> Result[AttributeFrame, EncodeError]
 
 pub fn encode_xor_mapped_address(TransportAddress, TransactionId) -> Result[Bytes, AddressError]
+
+pub fn encode_xor_mapped_address_attribute(TransportAddress, TransactionId) -> Result[AttributeFrame, AddressError]
 
 pub let header_size : Int
 
