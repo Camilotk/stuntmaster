@@ -68,6 +68,10 @@ pub fn decode_message_integrity_sha256(AttributeFrame) -> Result[MessageIntegrit
 
 pub fn decode_message_type(UInt) -> Result[(Method, MessageClass), MessageTypeError]
 
+pub fn decode_password_algorithm(AttributeFrame) -> Result[PasswordAlgorithm, AttributeValueError]
+
+pub fn decode_password_algorithms(AttributeFrame) -> Result[PasswordAlgorithms, AttributeValueError]
+
 pub fn decode_text_attribute(AttributeFrame) -> Result[TextAttribute, AttributeValueError]
 
 pub fn decode_unknown_attributes(AttributeFrame) -> Result[UnknownAttributes, AttributeValueError]
@@ -98,6 +102,10 @@ pub fn encode_message_integrity_sha256(MessageIntegritySha256) -> AttributeFrame
 
 pub fn encode_message_type(Method, MessageClass) -> Result[UInt, MessageTypeError]
 
+pub fn encode_password_algorithm(PasswordAlgorithm) -> Result[AttributeFrame, EncodeError]
+
+pub fn encode_password_algorithms(PasswordAlgorithms) -> Result[AttributeFrame, EncodeError]
+
 pub fn encode_text_attribute(TextAttribute) -> Result[AttributeFrame, EncodeError]
 
 pub fn encode_unknown_attributes(UnknownAttributes) -> Result[AttributeFrame, EncodeError]
@@ -117,6 +125,10 @@ pub let magic_cookie : UInt
 pub fn parse_attribute_frame(BytesView) -> Result[AttributeFrame, DecodeError]
 
 pub fn parse_attribute_frames(BytesView) -> Result[Array[AttributeFrame], DecodeError]
+
+pub let password_algorithm_md5 : UInt
+
+pub let password_algorithm_sha256 : UInt
 
 pub let rfc8489_attribute_types : ReadOnlyArray[UInt]
 
@@ -307,6 +319,23 @@ pub(all) enum Method {
 } derive(Eq, @debug.Debug)
 pub fn Method::from_number(UInt) -> Self
 pub fn Method::number(Self) -> UInt
+
+pub struct PasswordAlgorithm {
+  algorithm : UInt
+  parameters : Bytes
+} derive(Eq, @debug.Debug)
+pub fn PasswordAlgorithm::algorithm(Self) -> UInt
+pub fn PasswordAlgorithm::md5() -> Self
+pub fn PasswordAlgorithm::new(UInt, BytesView) -> Result[Self, AttributeValueError]
+pub fn PasswordAlgorithm::parameters(Self) -> BytesView
+pub fn PasswordAlgorithm::sha256() -> Self
+
+pub struct PasswordAlgorithms {
+  entries : ReadOnlyArray[PasswordAlgorithm]
+} derive(Eq, @debug.Debug)
+pub fn PasswordAlgorithms::contains(Self, UInt) -> Bool
+pub fn PasswordAlgorithms::entries(Self) -> ReadOnlyArray[PasswordAlgorithm]
+pub fn PasswordAlgorithms::new(ArrayView[PasswordAlgorithm]) -> Self
 
 pub struct Port {
   value : UInt

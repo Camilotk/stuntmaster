@@ -47,6 +47,11 @@
   `InvalidUserhashLength`, `InvalidPasswordAlgorithmLength`,
   `PasswordAlgorithmOutOfRange` and `InvalidAlternateDomain` (additive;
   exhaustive matches downstream need new arms).
+- Added PASSWORD-ALGORITHM (0x001D) and PASSWORD-ALGORITHMS (0x8002), RFC
+  8489 §14.11–14.12 / §18.5.1: `PasswordAlgorithm` (number + opaque
+  parameters, `md5()`/`sha256()` constructors), `PasswordAlgorithms`
+  (ordered list with `contains`), and frame codecs. List entries are padded
+  to 32 bits on encode; an unpadded final entry is tolerated on decode.
 
 ## 0.2.4 - 2026-09-02
 
