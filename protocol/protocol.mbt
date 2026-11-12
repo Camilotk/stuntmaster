@@ -42,6 +42,25 @@ fn method_number(stun_method : Method) -> UInt {
 }
 
 ///|
+/// The 12-bit method number (RFC 8489 §5, §18.2). `Binding` is `0x001`.
+pub fn Method::number(self : Method) -> UInt {
+  method_number(self)
+}
+
+///|
+/// Canonical constructor: maps known numbers to their named variant so that
+/// `Method::from_number(1) == Binding` rather than `Unknown(1)`. Numbers
+/// above the 12-bit range are preserved and rejected later by the codec
+/// (`MethodOutOfRange`).
+pub fn Method::from_number(number : UInt) -> Method {
+  if number == 1U {
+    Binding
+  } else {
+    Unknown(number)
+  }
+}
+
+///|
 pub fn encode_message_type(
   stun_method : Method,
   message_class : MessageClass,
@@ -76,7 +95,7 @@ pub fn decode_message_type(
     let number = (encoded & 0x000FU) |
       ((encoded & 0x00E0U) >> 1) |
       ((encoded & 0x3E00U) >> 2)
-    let stun_method = if number == 1U { Binding } else { Unknown(number) }
+    let stun_method = Method::from_number(number)
     let message_class = match
       ((encoded >> 4) & 0x0001U) | ((encoded >> 7) & 0x0002U) {
       0U => Request

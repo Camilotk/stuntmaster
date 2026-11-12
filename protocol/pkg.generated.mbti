@@ -234,6 +234,8 @@ pub(all) enum Method {
   Binding
   Unknown(UInt)
 } derive(Eq, @debug.Debug)
+pub fn Method::from_number(UInt) -> Self
+pub fn Method::number(Self) -> UInt
 
 pub struct Port {
   value : UInt

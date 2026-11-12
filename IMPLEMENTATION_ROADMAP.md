@@ -398,7 +398,7 @@ Unresolved technical limits (documented, not silently expanded): real network I/
 
 Phase 0: ☑T0.1 ☑T0.2 (decided: `.gitignore`) ☑T0.3 (decided: `cmd/main` exception kept; `mux` frozen)
 Phase 1: ☑T1.1 (D1 decided: keep `moonbitlang/x`; vendored SHA-1/SHA-256/MD5 prototypes were removed)
-Phase 2: ☑T2.1 ☑T2.2 ☐T2.3 ☐T2.4 ☐T2.5 ☐T2.6 ☐T2.7 ☐T2.8
+Phase 2: ☑T2.1 ☑T2.2 ☑T2.3 ☐T2.4 ☐T2.5 ☐T2.6 ☐T2.7 ☐T2.8
 Phase 3: ☐T3.1 ☐T3.2 ☐T3.3 ☐T3.4 ☐T3.5 ☐T3.6
 Phase 4: ☐T4.1 ☐T4.2 ☐T4.3
 Phase 5: ☐T5.1 ☐T5.2 ☐T5.3 ☐T5.4 ☐T5.5 ☐T5.6 ☐T5.7

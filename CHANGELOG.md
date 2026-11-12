@@ -22,6 +22,8 @@
   `MessageIntegritySha256::from_bytes`; the header-length adjustment uses
   the attribute's actual size and the received prefix is compared in
   constant time. Signing still emits the full 32 bytes.
+- Added `Method::from_number`/`Method::number`; `Message::new` canonicalises
+  `Unknown(1)` to `Binding` so aliased methods compare and encode identically.
 
 ## 0.2.4 - 2026-09-02
 

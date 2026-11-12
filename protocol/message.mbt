@@ -52,6 +52,9 @@ pub fn Message::new(
     Ok(value) => value
     Err(error) => return Err(error)
   }
+  // Canonicalise so `Unknown(1)` and `Binding` yield identical headers;
+  // the wire codec would already encode them identically.
+  let stun_method = Method::from_number(method_number(stun_method))
   Ok(Message::{
     header: Header::{ stun_method, message_class, body_length, transaction_id },
     attributes,
