@@ -120,6 +120,18 @@ pub fn encode_xor_mapped_address(TransportAddress, TransactionId) -> Result[Byte
 
 pub fn encode_xor_mapped_address_attribute(TransportAddress, TransactionId) -> Result[AttributeFrame, AddressError]
 
+pub let error_bad_request : UInt
+
+pub let error_server_error : UInt
+
+pub let error_stale_nonce : UInt
+
+pub let error_try_alternate : UInt
+
+pub let error_unauthenticated : UInt
+
+pub let error_unknown_attribute : UInt
+
 pub let header_size : Int
 
 pub fn is_comprehension_required(UInt) -> Bool
@@ -137,6 +149,8 @@ pub let password_algorithm_md5 : UInt
 pub let password_algorithm_sha256 : UInt
 
 pub let rfc8489_attribute_types : ReadOnlyArray[UInt]
+
+pub fn standard_error_reason(UInt) -> String?
 
 pub let transaction_id_size : Int
 
@@ -231,6 +245,7 @@ pub struct ErrorCode {
 pub fn ErrorCode::code(Self) -> UInt
 pub fn ErrorCode::new(UInt, WireText) -> Result[Self, AttributeValueError]
 pub fn ErrorCode::reason(Self) -> WireText
+pub fn ErrorCode::standard(UInt) -> Result[Self, AttributeValueError]
 
 pub struct Fingerprint {
   value : UInt

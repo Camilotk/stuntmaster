@@ -33,6 +33,65 @@ pub fn ErrorCode::code(self : ErrorCode) -> UInt {
 }
 
 ///|
+/// RFC 8489 §14.8 error codes.
+pub let error_try_alternate : UInt = 300U
+
+///|
+pub let error_bad_request : UInt = 400U
+
+///|
+pub let error_unauthenticated : UInt = 401U
+
+///|
+pub let error_unknown_attribute : UInt = 420U
+
+///|
+pub let error_stale_nonce : UInt = 438U
+
+///|
+pub let error_server_error : UInt = 500U
+
+///|
+/// The RFC 8489 §14.8 recommended reason phrase for a standard code, or
+/// `None` for codes this specification does not define. Reason phrases are
+/// informational only; receivers must act on the numeric code.
+pub fn standard_error_reason(code : UInt) -> String? {
+  if code == error_try_alternate {
+    Some("Try Alternate")
+  } else if code == error_bad_request {
+    Some("Bad Request")
+  } else if code == error_unauthenticated {
+    Some("Unauthenticated")
+  } else if code == error_unknown_attribute {
+    Some("Unknown Attribute")
+  } else if code == error_stale_nonce {
+    Some("Stale Nonce")
+  } else if code == error_server_error {
+    Some("Server Error")
+  } else {
+    None
+  }
+}
+
+///|
+/// Builds an ERROR-CODE for a standard RFC 8489 code with its recommended
+/// reason phrase. Non-standard codes in 300–699 get an empty reason phrase;
+/// out-of-range codes fail with `InvalidErrorCode`.
+pub fn ErrorCode::standard(
+  code : UInt,
+) -> Result[ErrorCode, AttributeValueError] {
+  let reason = match standard_error_reason(code) {
+    Some(text) => @utf8.encode(text)
+    None => b""
+  }
+  let wire_text = match WireText::from_bytes(reason) {
+    Ok(value) => value
+    Err(error) => return Err(error)
+  }
+  ErrorCode::new(code, wire_text)
+}
+
+///|
 pub fn ErrorCode::reason(self : ErrorCode) -> WireText {
   self.reason
 }

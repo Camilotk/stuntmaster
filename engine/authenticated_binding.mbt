@@ -167,7 +167,8 @@ fn maybe_retry_challenge(
     Some(value) => value
     None => return None
   }
-  if error_code.code() != 401U && error_code.code() != 438U {
+  if error_code.code() != @protocol.error_unauthenticated &&
+    error_code.code() != @protocol.error_stale_nonce {
     return None
   }
   if transaction.challenge_retries >= transaction.challenge_retry_limit {

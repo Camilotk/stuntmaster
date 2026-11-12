@@ -55,6 +55,9 @@
 - Added ALTERNATE-DOMAIN (0x8003, RFC 8489 §14.16): `AlternateDomain::new`
   validates an RFC 1123 hostname of 1–255 ASCII characters (labels 1–63,
   letters/digits/hyphen, optional trailing dot), plus frame codecs.
+- Added RFC 8489 §14.8 error-code constants (`error_try_alternate` …
+  `error_server_error`), `standard_error_reason`, and `ErrorCode::standard`,
+  which builds the code with its recommended reason phrase.
 
 ## 0.2.4 - 2026-09-02
 
