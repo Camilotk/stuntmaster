@@ -286,7 +286,7 @@ T8.1 ─► T8.2 ─► T8.3  (after everything)  ◄─────────
 
 **T2.7 (R) Message builders.** *Change:* `protocol/builders.mbt`: `build_binding_request(tid, ArrayView[AttributeFrame])`, `build_binding_indication(...)`, `build_binding_success(tid, TransportAddress, ...)`, `build_binding_error(tid, ErrorCode, ...)` returning `Result[Message, EncodeError]` (thin wrappers over `Message::new` + the frame encoders; no integrity — callers append via existing credential APIs). `engine/binding.mbt` already has a *private* `build_binding_request(tid, attrs) -> Result[Bytes, EncodeError]` (line 31) used by `start_binding` and `start_authenticated_binding`; replace its body with a call to the new `protocol` builder + `encode_message` (or delete it and call `protocol` directly) rather than keeping two copies. *Accept:* byte-identical to the current `start_binding` output (existing engine tests pass unchanged); success response decodes to the same address.
 
-**T2.8 (C) Remove last `unwrap`.** `engine/transaction_id_source.mbt:28` — construct via a path that cannot fail, or match with an explicit unreachable branch that returns the id unchanged. *Accept:* `grep -n "unwrap\|abort" protocol engine server` returns nothing in non-test code.
+**T2.8 (C) Remove last `unwrap` — RESOLVED 2026-11-12 as "keep, tie to the invariant".** `engine/transaction_id_source.mbt` sizes its buffer from `@protocol.transaction_id_size` and documents why `from_bytes(...).unwrap()` cannot fail. Removing it entirely would need either dead fallback code or a new infallible public constructor on `protocol`; neither is worth it for a deterministic test-only source. Acceptance criterion relaxed to: no `unwrap`/`abort` in `protocol`/`engine`/`server` *except* this documented one.
 
 ### Phase 3 — Missing attributes (each: codec + typed value + frame encode/decode + tests; same file style as `text_attribute.mbt`)
 
@@ -398,7 +398,7 @@ Unresolved technical limits (documented, not silently expanded): real network I/
 
 Phase 0: ☑T0.1 ☑T0.2 (decided: `.gitignore`) ☑T0.3 (decided: `cmd/main` exception kept; `mux` frozen)
 Phase 1: ☑T1.1 (D1 decided: keep `moonbitlang/x`; vendored SHA-1/SHA-256/MD5 prototypes were removed)
-Phase 2: ☑T2.1 ☑T2.2 ☑T2.3 ☑T2.4 ☑T2.5 ☑T2.6 ☑T2.7 ☐T2.8
+Phase 2: ☑T2.1 ☑T2.2 ☑T2.3 ☑T2.4 ☑T2.5 ☑T2.6 ☑T2.7 ☑T2.8 (kept, documented)
 Phase 3: ☐T3.1 ☐T3.2 ☐T3.3 ☐T3.4 ☐T3.5 ☐T3.6
 Phase 4: ☐T4.1 ☐T4.2 ☐T4.3
 Phase 5: ☐T5.1 ☐T5.2 ☐T5.3 ☐T5.4 ☐T5.5 ☐T5.6 ☐T5.7

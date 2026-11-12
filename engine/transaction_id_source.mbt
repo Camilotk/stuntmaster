@@ -20,11 +20,15 @@ pub fn sequential_transaction_id_source(seed : UInt) -> TransactionIdSource {
   fn() -> @protocol.TransactionId {
     counter.val = counter.val + 1U
     let value = counter.val
-    let bytes = FixedArray::make(12, b'\x00')
-    bytes[8] = (value >> 24).to_byte()
-    bytes[9] = (value >> 16).to_byte()
-    bytes[10] = (value >> 8).to_byte()
-    bytes[11] = value.to_byte()
+    let bytes = FixedArray::make(@protocol.transaction_id_size, b'\x00')
+    let last = @protocol.transaction_id_size - 1
+    bytes[last - 3] = (value >> 24).to_byte()
+    bytes[last - 2] = (value >> 16).to_byte()
+    bytes[last - 1] = (value >> 8).to_byte()
+    bytes[last] = value.to_byte()
+    // The only failure mode of `from_bytes` is a wrong length, and the
+    // buffer is sized from `transaction_id_size` itself, so this is the one
+    // `unwrap` permitted in `engine` (and it lives in a test-only source).
     @protocol.TransactionId::from_bytes(Bytes::from_array(bytes)).unwrap()
   }
 }
