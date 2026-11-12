@@ -10,12 +10,18 @@ pub struct UnknownAttributes {
 } derive(Eq, @debug.Debug)
 
 ///|
+/// Builds an ERROR-CODE for sending. RFC 8489 §14.8: the code is 300–699 and
+/// the reason phrase is "fewer than 128 characters". (Decoding is lenient
+/// about the phrase length, up to the 763-byte parse limit, because the
+/// phrase is informational.)
 pub fn ErrorCode::new(
   code : UInt,
   reason : WireText,
 ) -> Result[ErrorCode, AttributeValueError] {
   if code < 300U || code > 699U {
     Err(InvalidErrorCode)
+  } else if !within_character_limit(reason) {
+    Err(TextAttributeTooLong)
   } else {
     Ok(ErrorCode::{ code, reason })
   }

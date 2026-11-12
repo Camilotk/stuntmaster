@@ -9,6 +9,14 @@
 - Added RFC 1321, FIPS 180-4, RFC 2202, and RFC 4231 known-answer tests to
   `protocol/crypto_backend_wbtest.mbt` so a `moonbitlang/x` version bump
   that changes MD5/SHA-1/SHA-256/HMAC output fails loudly.
+- Enforced RFC 8489 text-attribute limits: USERNAME is rejected on encode
+  above 508 bytes (§14.3, "fewer than 509"); REALM, NONCE, SOFTWARE and the
+  ERROR-CODE reason phrase are rejected on encode above 127 characters
+  (§14.8–14.10, §14.14), reported as `EncodeError::AttributeValueTooLong`
+  (or `AttributeValueError::TextAttributeTooLong` from `ErrorCode::new`).
+  REALM and NONCE also enforce the character limit on decode; SOFTWARE and
+  the reason phrase stay lenient on decode up to the 763-byte parse limit.
+  Added `WireText::character_count`.
 
 ## 0.2.4 - 2026-09-02
 
