@@ -70,8 +70,9 @@ does not authenticate a message.
 `LongTermCredentialKey::from_credentials` implements legacy MD5 derivation over
 the exact UTF-8 bytes of `username:realm:password`. Callers must apply the
 required OpaqueString or legacy SASLprep processing before calling it. The
-MESSAGE-INTEGRITY-SHA256 API emits and accepts the RFC default full 32-byte value;
-usage-specific truncation is not supported.
+MESSAGE-INTEGRITY-SHA256 API always emits the RFC default full 32-byte value and
+accepts any legal received length (16 to 32 bytes in multiples of 4, RFC 8489
+§14.6), comparing the received prefix of the HMAC in constant time.
 
 Generic decoding retains attribute values as views into the input and ignores
 bytes beyond the length declared in the STUN header. Generic encoding emits zero

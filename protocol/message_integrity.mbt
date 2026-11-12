@@ -76,11 +76,30 @@ pub fn encode_message_integrity(integrity : MessageIntegrity) -> AttributeFrame 
 }
 
 ///|
-/// Validates and copies a full 32-byte MESSAGE-INTEGRITY-SHA256 value.
+/// Whether `length` is a legal wire length for this algorithm's value.
+/// RFC 8489 §14.5: MESSAGE-INTEGRITY is always 20 bytes. §14.6:
+/// MESSAGE-INTEGRITY-SHA256 "will be at most 32 bytes, but it MUST be at
+/// least 16 bytes and MUST be a multiple of 4 bytes" — a truncated value
+/// is the leading bytes of the full HMAC.
+fn IntegrityAlgorithm::accepts_value_length(
+  self : IntegrityAlgorithm,
+  length : Int,
+) -> Bool {
+  match self {
+    HmacSha1 => length == 20
+    HmacSha256 => length >= 16 && length <= 32 && length % 4 == 0
+  }
+}
+
+///|
+/// Validates and copies a MESSAGE-INTEGRITY-SHA256 value: 16 to 32 bytes in
+/// multiples of 4 (RFC 8489 §14.6). Values shorter than 32 bytes are
+/// usage-specific truncations of the full HMAC; this library always *emits*
+/// the full 32 bytes.
 pub fn MessageIntegritySha256::from_bytes(
   bytes : BytesView,
 ) -> Result[MessageIntegritySha256, AuthenticationError] {
-  if bytes.length() != 32 {
+  if !HmacSha256.accepts_value_length(bytes.length()) {
     Err(InvalidSha256IntegrityLength)
   } else {
     Ok(MessageIntegritySha256::{ bytes: bytes.to_owned() })
@@ -255,6 +274,7 @@ fn verify_integrity_with_key(
   }
   let mut offset = header_size
   let mut integrity_offset = -1
+  let mut integrity_length = 0
   let mut attribute_count = 0
   let mut authenticated_attribute_count = -1
   while offset < body_end {
@@ -267,10 +287,11 @@ fn verify_integrity_with_key(
       if integrity_offset >= 0 {
         return Err(MessageIntegrityAlreadyPresent)
       }
-      if frame.value.length() != algorithm.digest_length() {
+      if !algorithm.accepts_value_length(frame.value.length()) {
         return Err(algorithm.length_error())
       }
       integrity_offset = offset
+      integrity_length = frame.value.length()
       authenticated_attribute_count = attribute_count
     }
     offset += frame_size
@@ -279,12 +300,15 @@ fn verify_integrity_with_key(
   if integrity_offset < 0 {
     return Err(MissingMessageIntegrity)
   }
+  // RFC 8489 §14.5/§14.6: the HMAC covers the message up to the integrity
+  // attribute, with the header length rewritten to end at that attribute —
+  // using the attribute's *actual* (possibly truncated) size.
   let authenticated = FixedArray::make(integrity_offset, b'\x00')
   authenticated.blit_from_bytesview(0, input[0:integrity_offset])
   let adjusted_body_length = integrity_offset -
     header_size +
     4 +
-    algorithm.digest_length()
+    integrity_length
   match
     write_u16(authenticated, 2, adjusted_body_length.reinterpret_as_uint()) {
     Ok(_) => ()
@@ -293,8 +317,8 @@ fn verify_integrity_with_key(
   let actual = algorithm.digest(key, Bytes::from_array(authenticated)[:])
   let expected = input[integrity_offset + 4:integrity_offset +
     4 +
-    algorithm.digest_length()]
-  if constant_time_equal(actual[:], expected) {
+    integrity_length]
+  if constant_time_equal(actual[0:integrity_length], expected) {
     Ok(authenticated_attribute_count)
   } else {
     Err(AuthenticationFailed)

@@ -17,6 +17,11 @@
   REALM and NONCE also enforce the character limit on decode; SOFTWARE and
   the reason phrase stay lenient on decode up to the 763-byte parse limit.
   Added `WireText::character_count`.
+- Truncated MESSAGE-INTEGRITY-SHA256 values (16–32 bytes, multiples of 4,
+  RFC 8489 §14.6) are now accepted on verification and by
+  `MessageIntegritySha256::from_bytes`; the header-length adjustment uses
+  the attribute's actual size and the received prefix is compared in
+  constant time. Signing still emits the full 32 bytes.
 
 ## 0.2.4 - 2026-09-02
 
