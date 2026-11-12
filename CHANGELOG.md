@@ -6,6 +6,9 @@
   dependency policy: only pinned `moonbitlang/*` packages; `moonbitlang/x`
   is confined to `protocol`, `moonbitlang/async` to `cmd/main`; `mux` is
   frozen. `.githooks/pre-commit` enforces the package confinement.
+- Added RFC 1321, FIPS 180-4, RFC 2202, and RFC 4231 known-answer tests to
+  `protocol/crypto_backend_wbtest.mbt` so a `moonbitlang/x` version bump
+  that changes MD5/SHA-1/SHA-256/HMAC output fails loudly.
 
 ## 0.2.4 - 2026-09-02
 
