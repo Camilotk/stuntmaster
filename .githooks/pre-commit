@@ -1,3 +1,29 @@
 #!/bin/sh
 
+# Dependency policy (DEPENDENCIES.md):
+#   1. Only official moonbitlang/* modules may be imported in moon.mod.
+#   2. moonbitlang/async is confined to cmd/main; moonbitlang/x to protocol.
+
+foreign=$(grep -oE '"[^"]+@[^"]+"' moon.mod | grep -v '^"moonbitlang/')
+if [ -n "$foreign" ]; then
+  echo "pre-commit: moon.mod imports a module outside the moonbitlang organisation:" >&2
+  echo "$foreign" >&2
+  exit 1
+fi
+
+check_confined() {
+  pattern=$1
+  allowed=$2
+  offenders=$(grep -rl --include=moon.pkg \
+    --exclude-dir=.mooncakes --exclude-dir=_build --exclude-dir=target \
+    -e "$pattern" . | grep -v "^\./$allowed\$")
+  if [ -n "$offenders" ]; then
+    echo "pre-commit: $pattern imported outside $allowed:" >&2
+    echo "$offenders" >&2
+    exit 1
+  fi
+}
+check_confined 'moonbitlang/async' 'cmd/main/moon.pkg'
+check_confined 'moonbitlang/x' 'protocol/moon.pkg'
+
 moon check

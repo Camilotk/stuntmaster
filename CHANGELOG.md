@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added `IMPLEMENTATION_ROADMAP.md` (RFC 8489 audit and task plan) and a
+  dependency policy: only pinned `moonbitlang/*` packages; `moonbitlang/x`
+  is confined to `protocol`, `moonbitlang/async` to `cmd/main`; `mux` is
+  frozen. `.githooks/pre-commit` enforces the package confinement.
+
 ## 0.2.4 - 2026-09-02
 
 - Added `moonbitlang/async@0.21.0` as a native-only dependency (`cmd/main`,

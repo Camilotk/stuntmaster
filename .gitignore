@@ -5,3 +5,7 @@ target
 .mooncakes/
 .moonagent/
 plans/
+# Generated interfaces are tracked per library package (protocol/, engine/, mux/);
+# the root pseudo-package and the vendored crc-32 provider are not (see faf4b4b).
+/pkg.generated.mbti
+utils/crypto/crc-32/pkg.generated.mbti

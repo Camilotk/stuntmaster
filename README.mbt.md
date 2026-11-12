@@ -87,6 +87,16 @@ moon check --deny-warn
 moon test --deny-warn
 ```
 
+## Dependency Policy
+
+The module is pure MoonBit and depends only on pinned packages from the
+MoonBit organisation: `moonbitlang/x/crypto@0.5.1` (MD5/SHA-1/SHA-256/HMAC,
+used by `protocol` through one internal adapter) and `moonbitlang/async@0.21.0`
+(used only by the native-only `cmd/main`). No library package may import
+`cmd/main`. `mux` is frozen (bug fixes only) because RFC 7983 demultiplexing
+is outside the RFC 8489 scope. See `DEPENDENCIES.md` and
+`IMPLEMENTATION_ROADMAP.md`.
+
 See `DEVELOPMENT.md` for the audited MoonBit workflow and `DEPENDENCIES.md` for
 dependency decisions. RFC 5769 vector attribution is in
 `THIRD_PARTY_NOTICES.md`.

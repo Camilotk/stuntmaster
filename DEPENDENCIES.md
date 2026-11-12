@@ -1,5 +1,35 @@
 # Dependency Decisions
 
+## Dependency policy (decided 2026-11-12, `IMPLEMENTATION_ROADMAP.md` D1–D3)
+
+**Rule: any official `moonbitlang/*` module may be used (pinned to an exact
+version); nothing from any other publisher may be added.** Current state:
+
+- `protocol` imports `moonbitlang/x/crypto@0.5.1` for MD5, SHA-1, SHA-256,
+  and HMAC, and only through the `crypto_backend.mbt` adapter — no other
+  package touches `@crypto` directly. (Vendoring these primitives was
+  prototyped and rejected on 2026-11-12: more code with fewer reviewers.)
+  `moonbitlang/core` provides no hashing, so this is the minimal choice.
+- `cmd/main` (native target only) is the only package that imports
+  `moonbitlang/async`, for the OS CSPRNG-backed `TransactionId` source and
+  the future socket/timer drivers. No library package may import `cmd/main`,
+  and the default `wasm`-target build never compiles it.
+- CRC-32 stays vendored in `utils/crypto/crc-32` (no suitable `moonbitlang`
+  provider).
+- `mux` (RFC 7983 first-byte classification) is **frozen**: it is outside
+  the RFC 8489 scope and receives no new features; bug fixes only.
+
+Mechanical check, enforced by `.githooks/pre-commit`: every `moon.mod`
+import starts with `moonbitlang/`; `moonbitlang/async` appears only in
+`cmd/main/moon.pkg`, and `moonbitlang/x` only in `protocol/moon.pkg`.
+
+```sh
+grep -rl --include=moon.pkg --exclude-dir=.mooncakes --exclude-dir=_build --exclude-dir=target \
+  -e 'moonbitlang/x' -e 'moonbitlang/async' .
+```
+
+## Audit history
+
 Audited 2026-08-21 with Moon `0.1.20260819`. The module pins `moonbitlang/x@0.5.1` for target-neutral cryptographic primitives. Its resolved `crypto` interface provides MD5, SHA-1, SHA-256, and generic HMAC; SHA-1 is exposed only as a one-shot hash, so the internal adapter supplies the `CryptoHasher` state required by the provider's HMAC implementation. CRC-32 for FINGERPRINT is vendored in `utils/crypto/crc-32` (IEEE 802.3, poly 0xEDB88320 reflected) to avoid an extra third-party supply-chain dependency; it can be swapped for a vetted provider later without touching `protocol`.
 
 Re-audited 2026-09-02 (same toolchain) when adding `moonbitlang/async` for the native transports in Phase 11+. `moon add moonbitlang/async` with no version pin resolves the newest registry release, `0.21.2`, which uses `noraise`/`nocancel` effect-annotation syntax this toolchain's MoonC `0.10.9+6e6c44045` cannot parse (`moon check --target native` fails with parse errors inside the library's own `internal/coroutine` sources, not in this module's code). The module pins `moonbitlang/async@0.21.0` instead, which checks and tests cleanly on `--target native`; re-verify this pin against the toolchain before ever bumping it. The dependency is scoped to `cmd/main` only (`supported_targets = "+native"`) so it cannot leak into `protocol`/`engine`, and the default `wasm`-target build/test run (`moon check`/`moon test` with no `--target`) never touches it. `cmd/main/async_smoke_test.mbt` proves the runtime starts and an async function (a timed sleep, and a spawned task awaited through `with_task_group`) can be awaited.
