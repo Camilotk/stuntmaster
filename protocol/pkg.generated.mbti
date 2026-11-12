@@ -8,6 +8,38 @@ import {
 // Values
 pub fn append_fingerprint(BytesView) -> Result[Bytes, FingerprintError]
 
+pub let attribute_alternate_domain : UInt
+
+pub let attribute_alternate_server : UInt
+
+pub let attribute_error_code : UInt
+
+pub let attribute_fingerprint : UInt
+
+pub let attribute_mapped_address : UInt
+
+pub let attribute_message_integrity : UInt
+
+pub let attribute_message_integrity_sha256 : UInt
+
+pub let attribute_nonce : UInt
+
+pub let attribute_password_algorithm : UInt
+
+pub let attribute_password_algorithms : UInt
+
+pub let attribute_realm : UInt
+
+pub let attribute_software : UInt
+
+pub let attribute_unknown_attributes : UInt
+
+pub let attribute_userhash : UInt
+
+pub let attribute_username : UInt
+
+pub let attribute_xor_mapped_address : UInt
+
 pub fn decode_alternate_server(AttributeFrame) -> Result[TransportAddress, AddressError]
 
 pub fn decode_error_code(AttributeFrame) -> Result[ErrorCode, AttributeValueError]
@@ -58,11 +90,15 @@ pub fn encode_xor_mapped_address(TransportAddress, TransactionId) -> Result[Byte
 
 pub let header_size : Int
 
+pub fn is_comprehension_required(UInt) -> Bool
+
 pub let magic_cookie : UInt
 
 pub fn parse_attribute_frame(BytesView) -> Result[AttributeFrame, DecodeError]
 
 pub fn parse_attribute_frames(BytesView) -> Result[Array[AttributeFrame], DecodeError]
+
+pub let rfc8489_attribute_types : ReadOnlyArray[UInt]
 
 pub let transaction_id_size : Int
 
@@ -205,6 +241,7 @@ pub struct Message {
 pub fn Message::attributes(Self) -> ReadOnlyArray[AttributeFrame]
 pub fn Message::header(Self) -> Header
 pub fn Message::new(Method, MessageClass, TransactionId, ArrayView[AttributeFrame]) -> Result[Self, EncodeError]
+pub fn Message::unknown_comprehension_required(Self, ArrayView[UInt]) -> Array[UInt]
 
 pub(all) enum MessageClass {
   Request

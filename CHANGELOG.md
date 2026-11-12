@@ -24,6 +24,11 @@
   constant time. Signing still emits the full 32 bytes.
 - Added `Method::from_number`/`Method::number`; `Message::new` canonicalises
   `Unknown(1)` to `Binding` so aliased methods compare and encode identically.
+- Added `protocol/attribute_registry.mbt`: named constants for every RFC 8489
+  attribute type, `rfc8489_attribute_types`, `is_comprehension_required`
+  (type < 0x8000), and `Message::unknown_comprehension_required(known)` which
+  returns the unknown comprehension-required types in first-occurrence order
+  without duplicates — the exact UNKNOWN-ATTRIBUTES payload for a 420.
 
 ## 0.2.4 - 2026-09-02
 

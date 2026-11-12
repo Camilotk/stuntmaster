@@ -1,0 +1,94 @@
+///|
+/// RFC 8489 §18.3.1 — comprehension-required attribute types (0x0000–0x7FFF).
+pub let attribute_mapped_address : UInt = 0x0001U
+
+///|
+pub let attribute_username : UInt = 0x0006U
+
+///|
+pub let attribute_message_integrity : UInt = 0x0008U
+
+///|
+pub let attribute_error_code : UInt = 0x0009U
+
+///|
+pub let attribute_unknown_attributes : UInt = 0x000AU
+
+///|
+pub let attribute_realm : UInt = 0x0014U
+
+///|
+pub let attribute_nonce : UInt = 0x0015U
+
+///|
+pub let attribute_message_integrity_sha256 : UInt = 0x001CU
+
+///|
+pub let attribute_password_algorithm : UInt = 0x001DU
+
+///|
+pub let attribute_userhash : UInt = 0x001EU
+
+///|
+pub let attribute_xor_mapped_address : UInt = 0x0020U
+
+///|
+/// RFC 8489 §18.3.2 — comprehension-optional attribute types (0x8000–0xFFFF).
+pub let attribute_password_algorithms : UInt = 0x8002U
+
+///|
+pub let attribute_alternate_domain : UInt = 0x8003U
+
+///|
+pub let attribute_software : UInt = 0x8022U
+
+///|
+pub let attribute_alternate_server : UInt = 0x8023U
+
+///|
+pub let attribute_fingerprint : UInt = 0x8028U
+
+///|
+/// Every attribute type RFC 8489 defines, in registry order. Useful as the
+/// "known" set when an agent implements all of RFC 8489 and nothing more.
+pub let rfc8489_attribute_types : ReadOnlyArray[UInt] = ReadOnlyArray::from_array(
+  [
+    attribute_mapped_address, attribute_username, attribute_message_integrity, attribute_error_code,
+    attribute_unknown_attributes, attribute_realm, attribute_nonce, attribute_message_integrity_sha256,
+    attribute_password_algorithm, attribute_userhash, attribute_xor_mapped_address,
+    attribute_password_algorithms, attribute_alternate_domain, attribute_software,
+    attribute_alternate_server, attribute_fingerprint,
+  ][:],
+)
+
+///|
+/// RFC 8489 §14: "Attributes with type values between 0x0000 and 0x7FFF are
+/// comprehension-required attributes"; an agent that does not understand one
+/// must fail the message (§6.3). Types 0x8000–0xFFFF are
+/// comprehension-optional and are ignored when not understood.
+pub fn is_comprehension_required(attribute_type : UInt) -> Bool {
+  attribute_type < 0x8000U
+}
+
+///|
+/// The comprehension-required attribute types present in `self` that are not
+/// in `known`, in first-occurrence order with duplicates collapsed — exactly
+/// the list an UNKNOWN-ATTRIBUTES response must carry (§6.3.1, §14.10).
+/// Comprehension-optional types never appear in the result.
+pub fn Message::unknown_comprehension_required(
+  self : Message,
+  known : ArrayView[UInt],
+) -> Array[UInt] {
+  let unknown : Array[UInt] = []
+  for attribute in self.attributes {
+    let attribute_type = attribute.attribute_type
+    if !is_comprehension_required(attribute_type) {
+      continue
+    }
+    if known.contains(attribute_type) || unknown.contains(attribute_type) {
+      continue
+    }
+    unknown.push(attribute_type)
+  }
+  unknown
+}
