@@ -160,3 +160,26 @@ fn sign_short_term(bytes : Bytes) -> Bytes {
   .append_message_integrity_sha256(bytes[:])
   .unwrap()
 }
+
+///|
+/// The bytes of the first `SendDatagram` among `effects`.
+fn sent_datagram(effects : Array[@engine.Effect]) -> Bytes raise {
+  for effect in effects {
+    if effect is @engine.SendDatagram(bytes, _) {
+      return bytes
+    }
+  }
+  fail("expected a SendDatagram effect")
+}
+
+///|
+/// The transaction ID in the header of the first datagram among `effects`:
+/// the wire ID a challenge retry actually went out with.
+fn sent_transaction_id(
+  effects : Array[@engine.Effect],
+) -> @protocol.TransactionId raise {
+  @protocol.decode_message(sent_datagram(effects)[:])
+  .unwrap()
+  .header()
+  .transaction_id()
+}

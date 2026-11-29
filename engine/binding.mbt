@@ -249,14 +249,23 @@ pub(all) enum MappedAddressError {
 /// Extracts the mapped endpoint from a Binding success response, preferring
 /// `XOR-MAPPED-ADDRESS` and falling back to the legacy `MAPPED-ADDRESS`.
 /// Callers pull this from the `Message` carried by `Effect::EmitSuccess`.
+///
+/// The XOR is undone with the transaction id in `message`'s own header —
+/// the id the response was actually sent with (RFC 8489 §14.2). After a
+/// challenge retry that is the retry's wire id, not the logical id the
+/// effect reports, so `_transaction_id` is accepted for source
+/// compatibility but not used; it is a candidate for removal before 1.0.
 pub fn extract_mapped_address(
-  transaction_id : @protocol.TransactionId,
+  _transaction_id : @protocol.TransactionId,
   message : @protocol.Message,
 ) -> Result[@protocol.TransportAddress, MappedAddressError] {
   match message.find_attribute(@protocol.attribute_xor_mapped_address) {
     Some(attribute) =>
       return match
-        @protocol.decode_xor_mapped_address(attribute.value(), transaction_id) {
+        @protocol.decode_xor_mapped_address(
+          attribute.value(),
+          message.header().transaction_id(),
+        ) {
         Ok(address) => Ok(address)
         Err(error) => Err(AddressDecodeFailed(error))
       }

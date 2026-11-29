@@ -104,16 +104,6 @@ fn signed_try_alternate(
 }
 
 ///|
-fn sent_datagram(effects : Array[@engine.Effect]) -> Bytes raise {
-  for effect in effects {
-    if effect is @engine.SendDatagram(bytes, _) {
-      return bytes
-    }
-  }
-  fail("expected a SendDatagram effect")
-}
-
-///|
 test "an unauthenticated 300 fails the transaction without redirecting" {
   // RFC 8489 §14.8: receivers MUST validate the integrity of a 300 before
   // redirecting; with no credential there is nothing to validate.

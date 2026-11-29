@@ -61,16 +61,6 @@ fn start_negotiating_binding(
 }
 
 ///|
-fn sent_request(effects : Array[@engine.Effect]) -> Bytes raise {
-  for effect in effects {
-    if effect is @engine.SendDatagram(bytes, _) {
-      return bytes
-    }
-  }
-  fail("expected a SendDatagram effect")
-}
-
-///|
 fn negotiated_key(
   algorithm : @protocol.PasswordAlgorithm,
 ) -> @protocol.LongTermCredentialKey {
@@ -97,7 +87,7 @@ test "a SHA-256 offer is answered with PASSWORD-ALGORITHM and SHA-256 integrity"
       ]),
     ),
   )
-  let retry = sent_request(effects)
+  let retry = sent_datagram(effects)
   let message = @protocol.decode_message(retry[:]).unwrap()
   @test.assert_eq(
     @protocol.decode_password_algorithm(
@@ -120,8 +110,12 @@ test "a SHA-256 offer is answered with PASSWORD-ALGORITHM and SHA-256 integrity"
   )
   let key = negotiated_key(@protocol.PasswordAlgorithm::sha256())
   assert_true(key.verify_message_integrity_sha256(retry[:]) is Ok(_))
-  // A SHA-1-only response is a downgrade and is dropped...
-  let success = build_success_response(id, loopback_destination())
+  // A SHA-1-only response is a downgrade and is dropped... (answered on the
+  // retry's own wire id, so only the integrity rule can drop it)
+  let success = build_success_response(
+    message.header().transaction_id(),
+    loopback_destination(),
+  )
   let sha1_only = key.append_message_integrity(success[:]).unwrap()
   @test.assert_eq(engine.handle(@engine.MessageReceived(sha1_only)), [])
   // ...while a SHA-256-signed one completes the transaction.
@@ -134,7 +128,7 @@ test "a SHA-256 offer is answered with PASSWORD-ALGORITHM and SHA-256 integrity"
 test "an MD5-only offer uses the MD5 key with SHA-256 integrity" {
   let engine = @engine.Engine::new()
   let id = start_negotiating_binding(engine)
-  let retry = sent_request(
+  let retry = sent_datagram(
     engine.handle(
       @engine.MessageReceived(
         negotiation_challenge(id, Some(password_algorithms_only), [
@@ -159,7 +153,7 @@ test "first supported algorithm wins in the server's order" {
   let engine = @engine.Engine::new()
   let id = start_negotiating_binding(engine)
   let unknown = @protocol.PasswordAlgorithm::new(0x0007U, b"").unwrap()
-  let retry = sent_request(
+  let retry = sent_datagram(
     engine.handle(
       @engine.MessageReceived(
         negotiation_challenge(id, Some(password_algorithms_only), [
@@ -218,7 +212,7 @@ test "no retry when no offered algorithm is supported" {
 test "username anonymity sends USERHASH instead of USERNAME" {
   let engine = @engine.Engine::new()
   let id = start_negotiating_binding(engine)
-  let retry = sent_request(
+  let retry = sent_datagram(
     engine.handle(
       @engine.MessageReceived(
         negotiation_challenge(
@@ -248,7 +242,7 @@ test "username anonymity sends USERHASH instead of USERNAME" {
 test "a legacy challenge keeps USERNAME and MESSAGE-INTEGRITY" {
   let engine = @engine.Engine::new()
   let id = start_negotiating_binding(engine)
-  let retry = sent_request(
+  let retry = sent_datagram(
     engine.handle(@engine.MessageReceived(challenge_with_offer(id, None, None))),
   )
   let message = @protocol.decode_message(retry[:]).unwrap()

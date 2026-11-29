@@ -21,7 +21,8 @@ pub fn correlate(
   map : TransactionMap,
   message : @protocol.Message,
 ) -> Result[Transaction, CorrelationError] {
-  let transaction = match map.find(message.header().transaction_id()) {
+  let transaction = match
+    map.find_by_wire_id(message.header().transaction_id()) {
     Some(value) => value
     None => return Err(UnknownTransaction)
   }

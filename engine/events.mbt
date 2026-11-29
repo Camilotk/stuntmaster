@@ -51,9 +51,18 @@ pub struct OutboundRequest {
   policy : RetransmissionPolicy
   credential : CredentialConfig
   challenge_retry_limit : Int
+  /// Transaction ids for challenge retries, drawn up front because the
+  /// engine owns no randomness. RFC 8489 §5 requires a new id for every new
+  /// request, so a retry is only possible while one is left.
+  retry_transaction_ids : Array[@protocol.TransactionId]
 } derive(Eq, @debug.Debug)
 
 ///|
+/// A request with no retry transaction ids. For a `LongTerm` credential,
+/// add them with `with_retry_transaction_ids`: without any, a 401/438
+/// challenge cannot be answered (the original id is never reused) and the
+/// transaction ends with `AuthenticationFailed`. `start_authenticated_binding`
+/// does this for you.
 pub fn OutboundRequest::new(
   transaction_id : @protocol.TransactionId,
   stun_method : @protocol.Method,
@@ -71,7 +80,19 @@ pub fn OutboundRequest::new(
     policy,
     credential,
     challenge_retry_limit,
+    retry_transaction_ids: [],
   }
+}
+
+///|
+/// The same request with `ids` as the transaction ids its challenge
+/// retries may use, in order. Without any, a long-term challenge fails the
+/// transaction instead of being retried (the original id is never reused).
+pub fn OutboundRequest::with_retry_transaction_ids(
+  self : OutboundRequest,
+  ids : ArrayView[@protocol.TransactionId],
+) -> OutboundRequest {
+  OutboundRequest::{ ..self, retry_transaction_ids: ids.to_owned() }
 }
 
 ///|

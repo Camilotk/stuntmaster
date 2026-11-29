@@ -48,6 +48,13 @@ pub(all) enum AuthenticatedBindingError {
 /// `MESSAGE-INTEGRITY` is attached immediately. For `LongTerm`, the initial
 /// request is sent bare, expecting a challenge (`Engine::handle_message_received`
 /// -> `maybe_retry_challenge` handles the retry when it arrives).
+///
+/// For `LongTerm`, `generate_id` is called `1 + default_max_challenge_retries`
+/// times: once for the request and once per possible retry, because every
+/// retry needs a fresh transaction id (RFC 8489 §5) and the engine draws no
+/// randomness itself. `DuplicateTransactionId` is returned if any of those
+/// ids is already held by a tracked transaction — with a cryptographically
+/// random source this does not happen in practice.
 pub fn start_authenticated_binding(
   engine : Engine,
   generate_id : TransactionIdSource,
@@ -80,6 +87,14 @@ pub fn start_authenticated_binding(
       }
     }
   }
+  // Every challenge retry needs its own transaction id (RFC 8489 §5); the
+  // engine has no randomness, so draw them now. Only long-term credentials
+  // are ever challenged.
+  let retry_ids : Array[@protocol.TransactionId] = match credential {
+    LongTerm(_, _) =>
+      Array::makei(default_max_challenge_retries, fn(_) { generate_id() })
+    NoCredential | ShortTerm(_) | ShortTermWithUsername(_, _) => []
+  }
   let request = OutboundRequest::new(
     transaction_id,
     Binding,
@@ -88,7 +103,7 @@ pub fn start_authenticated_binding(
     policy,
     credential,
     default_max_challenge_retries,
-  )
+  ).with_retry_transaction_ids(retry_ids)
   let effects = engine.handle(SendRequested(request))
   if effects.is_empty() {
     Err(DuplicateTransactionId)
@@ -266,7 +281,11 @@ fn maybe_retry_challenge(
     error_code.code() != @protocol.error_stale_nonce {
     return None
   }
-  if transaction.challenge_retries >= transaction.challenge_retry_limit {
+  // The retry budget is spent when the limit is reached *or* no spare
+  // transaction id is left: RFC 8489 §5 forbids reusing the current one, so
+  // without a spare the challenge cannot be answered either way.
+  if transaction.challenge_retries >= transaction.challenge_retry_limit ||
+    transaction.next_spare_transaction_id() is None {
     let cancel = transaction.cancel_current_timer()
     transaction.state = Failed
     return Some(
@@ -339,9 +358,11 @@ fn build_challenge_attributes(
 
 ///|
 /// Rebuilds and resends `transaction`'s request answering the challenge in
-/// `message` (RFC 8489 §9.2.5), reusing the same transaction id and record
-/// (see `timer_guard.mbt` on why the generation bump keeps this safe
-/// against the superseded pre-challenge timer).
+/// `message` (RFC 8489 §9.2.5) under a fresh wire transaction id — the next
+/// spare id — while keeping the same record and logical id (see
+/// `timer_guard.mbt` on why the generation bump keeps this safe against the
+/// superseded pre-challenge timer). RFC 8489 §5 requires a new id for every
+/// new request, and a server may cache responses by id (§6.3.1).
 ///
 /// The NONCE cookie and PASSWORD-ALGORITHMS select the mode. Legacy
 /// challenges (no cookie, no list) get USERNAME, REALM, NONCE and
@@ -350,15 +371,20 @@ fn build_challenge_attributes(
 /// set to the first supported entry, and signs with MESSAGE-INTEGRITY-SHA256
 /// only. The "username anonymity" bit swaps USERNAME for USERHASH.
 ///
-/// `Err` means "do not retry": missing/undecodable REALM or NONCE, a cookie
-/// advertising password algorithms without PASSWORD-ALGORITHMS, or no
-/// supported algorithm on offer. The caller treats it as a plain failure.
+/// `Err` means "do not retry": no spare transaction id left,
+/// missing/undecodable REALM or NONCE, a cookie advertising password
+/// algorithms without PASSWORD-ALGORITHMS, or no supported algorithm on
+/// offer. The caller treats it as a plain failure.
 fn retry_with_challenge(
   transaction : Transaction,
   message : @protocol.Message,
   username : String,
   password : String,
 ) -> Result[Array[Effect], Unit] {
+  let retry_id = match transaction.next_spare_transaction_id() {
+    Some(next) => next
+    None => return Err(())
+  }
   let realm_wire = match find_text_value(message, @protocol.attribute_realm) {
     Some(value) => value
     None => return Err(())
@@ -424,8 +450,7 @@ fn retry_with_challenge(
     Ok(value) => value
     Err(_) => return Err(())
   }
-  let encoded = match
-    build_binding_request(transaction.transaction_id, attributes[:]) {
+  let encoded = match build_binding_request(retry_id, attributes[:]) {
     Ok(value) => value
     Err(_) => return Err(())
   }
@@ -437,6 +462,9 @@ fn retry_with_challenge(
     Ok(value) => value
     Err(_) => return Err(())
   }
+  // Commit: the spare id becomes the wire id; the old one is retired, so a
+  // late response to it no longer correlates.
+  transaction.rotate_wire_transaction_id()
   transaction.request = signed
   transaction.retransmit_count = 0
   transaction.challenge_retries = transaction.challenge_retries + 1

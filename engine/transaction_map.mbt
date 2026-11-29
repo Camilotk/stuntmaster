@@ -17,7 +17,19 @@ pub(all) enum TransactionState {
 /// rather than re-inserting a copy, so a `Transaction` handle always
 /// reflects the map's current view of it.
 pub struct Transaction {
+  /// The stable *logical* id: what `BindingHandle`, effects, `TimerId` and
+  /// `TransactionMap::find` use. It is the id of the first request.
   transaction_id : @protocol.TransactionId
+  /// The id currently on the wire, which correlation matches. It starts
+  /// equal to `transaction_id` and changes with every challenge retry
+  /// (RFC 8489 §5: a new request needs a new transaction id).
+  priv mut wire_transaction_id : @protocol.TransactionId
+  /// Unused ids for future challenge retries, consumed in order.
+  priv mut spare_transaction_ids : Array[@protocol.TransactionId]
+  /// Wire ids this transaction used before its current one. They stay
+  /// reserved, so a late response to an old request can never correlate to
+  /// a newer transaction that happened to reuse the id.
+  priv retired_transaction_ids : Array[@protocol.TransactionId]
   stun_method : @protocol.Method
   destination : @protocol.TransportAddress
   mut request : Bytes
@@ -55,6 +67,9 @@ pub fn Transaction::new(
 ) -> Transaction {
   Transaction::{
     transaction_id,
+    wire_transaction_id: transaction_id,
+    spare_transaction_ids: [],
+    retired_transaction_ids: [],
     stun_method,
     destination,
     request,
@@ -76,6 +91,51 @@ pub fn Transaction::transaction_id(
   self : Transaction,
 ) -> @protocol.TransactionId {
   self.transaction_id
+}
+
+///|
+/// The id the transaction's current request carries on the wire. Equal to
+/// `transaction_id()` until a challenge retry moves it to a fresh id.
+pub fn Transaction::wire_transaction_id(
+  self : Transaction,
+) -> @protocol.TransactionId {
+  self.wire_transaction_id
+}
+
+///|
+/// The next spare id a challenge retry would use, without consuming it.
+fn Transaction::next_spare_transaction_id(
+  self : Transaction,
+) -> @protocol.TransactionId? {
+  match self.spare_transaction_ids {
+    [] => None
+    [next, ..] => Some(next)
+  }
+}
+
+///|
+/// Moves the transaction onto its next spare id: the current wire id is
+/// retired (kept reserved) and the spare becomes the wire id. No-op when no
+/// spare is left.
+fn Transaction::rotate_wire_transaction_id(self : Transaction) -> Unit {
+  if self.spare_transaction_ids.is_empty() {
+    return
+  }
+  self.retired_transaction_ids.push(self.wire_transaction_id)
+  self.wire_transaction_id = self.spare_transaction_ids.remove(0)
+}
+
+///|
+/// Every id this transaction holds: logical, current wire, spares and
+/// retired wire ids.
+fn Transaction::uses_transaction_id(
+  self : Transaction,
+  id : @protocol.TransactionId,
+) -> Bool {
+  self.transaction_id == id ||
+  self.wire_transaction_id == id ||
+  self.spare_transaction_ids.contains(id) ||
+  self.retired_transaction_ids.contains(id)
 }
 
 ///|
@@ -131,18 +191,33 @@ pub(all) enum InsertOutcome {
 } derive(Eq, @debug.Debug)
 
 ///|
-/// Inserting a transaction id already tracked — in any lifecycle state — is
-/// a documented no-op: the existing entry is left completely untouched and
-/// `DuplicateRejected` is returned rather than raising an error or
-/// overwriting it. This keeps a racing duplicate start from clobbering
-/// in-flight (or just-completed, still-referenced-for-correlation) state.
+/// Inserting a transaction that shares any id — logical, wire, spare or
+/// retired — with a tracked transaction (in any lifecycle state), or whose
+/// own ids are not all distinct, is a documented no-op: the existing
+/// entries are left completely untouched and `DuplicateRejected` is
+/// returned rather than raising an error or overwriting anything. Keeping
+/// every id distinct by construction means a wire id always correlates to
+/// exactly one transaction and is never reused (RFC 8489 §5), even after
+/// retries move to their spare ids.
 pub fn TransactionMap::insert(
   self : TransactionMap,
   transaction : Transaction,
 ) -> InsertOutcome {
-  for existing in self.entries {
-    if existing.transaction_id == transaction.transaction_id {
+  let ids = [transaction.transaction_id]
+  if transaction.wire_transaction_id != transaction.transaction_id {
+    ids.push(transaction.wire_transaction_id)
+  }
+  for id in transaction.spare_transaction_ids {
+    if ids.contains(id) {
       return DuplicateRejected
+    }
+    ids.push(id)
+  }
+  for existing in self.entries {
+    for id in ids {
+      if existing.uses_transaction_id(id) {
+        return DuplicateRejected
+      }
     }
   }
   self.entries.push(transaction)
@@ -156,6 +231,21 @@ pub fn TransactionMap::find(
 ) -> Transaction? {
   for existing in self.entries {
     if existing.transaction_id == transaction_id {
+      return Some(existing)
+    }
+  }
+  None
+}
+
+///|
+/// The transaction whose *current wire* id is `transaction_id` — what an
+/// inbound response is correlated by. A retired wire id matches nothing.
+fn TransactionMap::find_by_wire_id(
+  self : TransactionMap,
+  transaction_id : @protocol.TransactionId,
+) -> Transaction? {
+  for existing in self.entries {
+    if existing.wire_transaction_id == transaction_id {
       return Some(existing)
     }
   }

@@ -38,8 +38,9 @@ test "long-term credential challenge is retried and then succeeds" {
   let key = @protocol.LongTermCredentialKey::from_credentials(
     "user", "example.org", "pass",
   )
+  // The retry went out on a fresh wire id (RFC 8489 §5); answer on it.
   let success = build_signed_success_response(
-    handle.transaction_id(),
+    sent_transaction_id(challenge_effects),
     mapped,
     key,
   )
@@ -80,14 +81,17 @@ test "an unsigned response after a key is established is silently dropped" {
     "example.org",
     "abcd1234",
   )
-  let _ = engine.handle(@engine.MessageReceived(challenge))
+  let retry_id = sent_transaction_id(
+    engine.handle(@engine.MessageReceived(challenge)),
+  )
   let mapped = @protocol.TransportAddress::new(
     @protocol.Ipv4(
       @protocol.Ipv4Address::from_bytes(b"\xC0\x00\x02\x01").unwrap(),
     ),
     @protocol.Port::new(32853U).unwrap(),
   )
-  let unsigned_success = build_success_response(handle.transaction_id(), mapped)
+  // Sent on the retry's live wire id, so only the integrity check can drop it.
+  let unsigned_success = build_success_response(retry_id, mapped)
   @test.assert_eq(engine.handle(@engine.MessageReceived(unsigned_success)), [])
   @test.assert_eq(
     engine.transactions().find(handle.transaction_id()).unwrap().state(),
@@ -147,7 +151,7 @@ test "a repeated stale-nonce challenge terminates with an authentication error" 
     "user", "example.org", "pass",
   )
   let second_challenge = build_signed_challenge_response(
-    handle.transaction_id(),
+    sent_transaction_id(first_effects),
     438U,
     "example.org",
     "nonce-2",
