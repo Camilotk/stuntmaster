@@ -36,6 +36,11 @@ pub struct Transaction {
   /// the key from this plus `credential` rather than caching the (non-`Eq`,
   /// non-`Debug`) `LongTermCredentialKey` itself.
   mut realm : @protocol.WireText?
+  /// The PASSWORD-ALGORITHM the last answered challenge negotiated
+  /// (RFC 8489 §9.2.5). `None` means the legacy RFC 5389 mode: MD5 key and
+  /// MESSAGE-INTEGRITY; `Some` means the algorithm-selected key and
+  /// MESSAGE-INTEGRITY-SHA256 only, in both directions.
+  mut password_algorithm : @protocol.PasswordAlgorithm?
 } derive(Eq, @debug.Debug)
 
 ///|
@@ -62,6 +67,7 @@ pub fn Transaction::new(
     challenge_retry_limit,
     challenge_retries: 0,
     realm: None,
+    password_algorithm: None,
   }
 }
 

@@ -111,13 +111,22 @@ fn verify_response_integrity(
       }
     }
     LongTerm(_, _) =>
-      match established_long_term_key(transaction) {
-        None => true
-        Some(key) =>
-          match key.verify_preferred_message_integrity(raw_bytes[:]) {
-            Ok(_) => true
-            Err(_) => false
-          }
+      if transaction.realm is None {
+        true
+      } else {
+        // Once a key exists, failing to rebuild it must fail closed.
+        match established_long_term_key(transaction) {
+          None => false
+          Some(key) =>
+            match transaction.password_algorithm {
+              // §9.2.5: after PASSWORD-ALGORITHMS, SHA-256 integrity only —
+              // a SHA-1-only response is a downgrade and is rejected.
+              Some(_) =>
+                key.verify_message_integrity_sha256(raw_bytes[:]) is Ok(_)
+              None =>
+                key.verify_preferred_message_integrity(raw_bytes[:]) is Ok(_)
+            }
+        }
       }
   }
 }
@@ -141,13 +150,61 @@ fn established_long_term_key(
       match decode_utf8(realm_wire.bytes()) {
         Err(_) => None
         Ok(realm_string) =>
-          Some(
-            @protocol.LongTermCredentialKey::from_credentials(
-              username, realm_string, password,
-            ),
-          )
+          match
+            derive_long_term_key(
+              username,
+              realm_string,
+              password,
+              transaction.password_algorithm,
+            ) {
+            Ok(key) => Some(key)
+            Err(_) => None
+          }
       }
   }
+}
+
+///|
+/// The legacy MD5 key when no algorithm was negotiated, otherwise the key
+/// the negotiated PASSWORD-ALGORITHM selects (RFC 8489 §9.2.2).
+fn derive_long_term_key(
+  username : String,
+  realm : String,
+  password : String,
+  algorithm : @protocol.PasswordAlgorithm?,
+) -> Result[@protocol.LongTermCredentialKey, @protocol.AuthenticationError] {
+  match algorithm {
+    None =>
+      Ok(
+        @protocol.LongTermCredentialKey::from_credentials(
+          username, realm, password,
+        ),
+      )
+    Some(algorithm) =>
+      @protocol.LongTermCredentialKey::from_credentials_with_algorithm(
+        username, realm, password, algorithm,
+      )
+  }
+}
+
+///|
+/// RFC 8489 §9.2.5: the first entry of the server's PASSWORD-ALGORITHMS
+/// that this stack supports (MD5 or SHA-256, both parameterless), in the
+/// server's order.
+fn first_supported_algorithm(
+  offered : @protocol.PasswordAlgorithms,
+) -> @protocol.PasswordAlgorithm? {
+  for algorithm in offered.entries() {
+    let number = algorithm.algorithm()
+    if algorithm.parameters().length() == 0 &&
+      (
+        number == @protocol.password_algorithm_md5 ||
+        number == @protocol.password_algorithm_sha256
+      ) {
+      return Some(algorithm)
+    }
+  }
+  None
 }
 
 ///|
@@ -212,15 +269,12 @@ fn find_text_value(
 
 ///|
 fn build_challenge_attributes(
-  username : @protocol.WireText,
+  identity : @protocol.AttributeFrame,
   realm : @protocol.WireText,
   nonce : @protocol.WireText,
+  negotiated : (@protocol.PasswordAlgorithms, @protocol.PasswordAlgorithm)?,
 ) -> Result[Array[@protocol.AttributeFrame], @protocol.EncodeError] {
-  let attributes : Array[@protocol.AttributeFrame] = []
-  match @protocol.encode_text_attribute(Username(username)) {
-    Ok(frame) => attributes.push(frame)
-    Err(error) => return Err(error)
-  }
+  let attributes : Array[@protocol.AttributeFrame] = [identity]
   match @protocol.encode_text_attribute(Realm(realm)) {
     Ok(frame) => attributes.push(frame)
     Err(error) => return Err(error)
@@ -229,27 +283,49 @@ fn build_challenge_attributes(
     Ok(frame) => attributes.push(frame)
     Err(error) => return Err(error)
   }
+  match negotiated {
+    None => ()
+    Some((offered, chosen)) => {
+      match @protocol.encode_password_algorithms(offered) {
+        Ok(frame) => attributes.push(frame)
+        Err(error) => return Err(error)
+      }
+      match @protocol.encode_password_algorithm(chosen) {
+        Ok(frame) => attributes.push(frame)
+        Err(error) => return Err(error)
+      }
+    }
+  }
   Ok(attributes)
 }
 
 ///|
-/// Rebuilds and resends `transaction`'s request with `USERNAME`, `REALM`,
-/// `NONCE`, and `MESSAGE-INTEGRITY` derived from the challenge, reusing the
-/// same transaction id and record (see `timer_guard.mbt` on why the
-/// generation bump keeps this safe against the superseded pre-challenge
-/// timer). `Err` signals a malformed challenge (missing/undecodable
-/// `REALM`/`NONCE`), which the caller treats as non-retryable.
+/// Rebuilds and resends `transaction`'s request answering the challenge in
+/// `message` (RFC 8489 §9.2.5), reusing the same transaction id and record
+/// (see `timer_guard.mbt` on why the generation bump keeps this safe
+/// against the superseded pre-challenge timer).
+///
+/// The NONCE cookie and PASSWORD-ALGORITHMS select the mode. Legacy
+/// challenges (no cookie, no list) get USERNAME, REALM, NONCE and
+/// MESSAGE-INTEGRITY under the MD5 key, exactly as before. When the server
+/// offers PASSWORD-ALGORITHMS, the retry echoes it, adds PASSWORD-ALGORITHM
+/// set to the first supported entry, and signs with MESSAGE-INTEGRITY-SHA256
+/// only. The "username anonymity" bit swaps USERNAME for USERHASH.
+///
+/// `Err` means "do not retry": missing/undecodable REALM or NONCE, a cookie
+/// advertising password algorithms without PASSWORD-ALGORITHMS, or no
+/// supported algorithm on offer. The caller treats it as a plain failure.
 fn retry_with_challenge(
   transaction : Transaction,
   message : @protocol.Message,
   username : String,
   password : String,
 ) -> Result[Array[Effect], Unit] {
-  let realm_wire = match find_text_value(message, 0x0014U) {
+  let realm_wire = match find_text_value(message, @protocol.attribute_realm) {
     Some(value) => value
     None => return Err(())
   }
-  let nonce_wire = match find_text_value(message, 0x0015U) {
+  let nonce_wire = match find_text_value(message, @protocol.attribute_nonce) {
     Some(value) => value
     None => return Err(())
   }
@@ -257,16 +333,56 @@ fn retry_with_challenge(
     Ok(value) => value
     Err(_) => return Err(())
   }
-  let key = @protocol.LongTermCredentialKey::from_credentials(
-    username, realm_string, password,
-  )
-  let username_wire = match
-    @protocol.WireText::from_bytes(@utf8.encode(username)) {
+  let features = @protocol.parse_nonce_cookie(nonce_wire)
+  let offered = match
+    message.find_attribute(@protocol.attribute_password_algorithms) {
+    None => None
+    Some(frame) =>
+      match @protocol.decode_password_algorithms(frame) {
+        Ok(value) => Some(value)
+        Err(_) => return Err(())
+      }
+  }
+  let negotiated = match (features, offered) {
+    (Some(advertised), None) if advertised.password_algorithms() =>
+      return Err(())
+    (_, Some(list)) =>
+      match first_supported_algorithm(list) {
+        Some(chosen) => Some((list, chosen))
+        None => return Err(())
+      }
+    _ => None
+  }
+  let password_algorithm = match negotiated {
+    Some((_, chosen)) => Some(chosen)
+    None => None
+  }
+  let key = match
+    derive_long_term_key(username, realm_string, password, password_algorithm) {
     Ok(value) => value
     Err(_) => return Err(())
   }
+  let anonymous = match features {
+    Some(advertised) => advertised.username_anonymity()
+    None => false
+  }
+  let identity = if anonymous {
+    @protocol.encode_userhash(
+      @protocol.Userhash::compute(username, realm_string),
+    )
+  } else {
+    let username_wire = match
+      @protocol.WireText::from_bytes(@utf8.encode(username)) {
+      Ok(value) => value
+      Err(_) => return Err(())
+    }
+    match @protocol.encode_text_attribute(Username(username_wire)) {
+      Ok(frame) => frame
+      Err(_) => return Err(())
+    }
+  }
   let attributes = match
-    build_challenge_attributes(username_wire, realm_wire, nonce_wire) {
+    build_challenge_attributes(identity, realm_wire, nonce_wire, negotiated) {
     Ok(value) => value
     Err(_) => return Err(())
   }
@@ -275,7 +391,11 @@ fn retry_with_challenge(
     Ok(value) => value
     Err(_) => return Err(())
   }
-  let signed = match key.append_message_integrity(encoded[:]) {
+  let signed = match password_algorithm {
+    None => key.append_message_integrity(encoded[:])
+    Some(_) => key.append_message_integrity_sha256(encoded[:])
+  }
+  let signed = match signed {
     Ok(value) => value
     Err(_) => return Err(())
   }
@@ -283,6 +403,7 @@ fn retry_with_challenge(
   transaction.retransmit_count = 0
   transaction.challenge_retries = transaction.challenge_retries + 1
   transaction.realm = Some(realm_wire)
+  transaction.password_algorithm = password_algorithm
   let cancel = transaction.cancel_current_timer()
   Ok(cancel.add(start_transmission(transaction)))
 }

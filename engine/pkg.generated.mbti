@@ -159,6 +159,7 @@ pub struct Transaction {
   challenge_retry_limit : Int
   mut challenge_retries : Int
   mut realm : @protocol.WireText?
+  mut password_algorithm : @protocol.PasswordAlgorithm?
 } derive(Eq, @debug.Debug)
 pub fn Transaction::cancel_current_timer(Self) -> Array[Effect]
 pub fn Transaction::destination(Self) -> @protocol.TransportAddress
