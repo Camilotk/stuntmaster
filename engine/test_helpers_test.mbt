@@ -183,3 +183,18 @@ fn sent_transaction_id(
   .header()
   .transaction_id()
 }
+
+///|
+/// Starts a `LongTerm("user", "pass")` binding with a fresh sequential id
+/// source; returns the handle and the initial effects.
+fn start_long_term_binding(
+  engine : @engine.Engine,
+) -> (@engine.BindingHandle, Array[@engine.Effect]) {
+  @engine.start_authenticated_binding(
+    engine,
+    @engine.sequential_transaction_id_source(0U),
+    loopback_destination(),
+    @engine.default_retransmission_policy,
+    @engine.LongTerm("user", "pass"),
+  ).unwrap()
+}

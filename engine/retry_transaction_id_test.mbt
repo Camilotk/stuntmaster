@@ -1,17 +1,4 @@
 ///|
-fn start_long_term_binding(
-  engine : @engine.Engine,
-) -> (@engine.BindingHandle, Array[@engine.Effect]) {
-  @engine.start_authenticated_binding(
-    engine,
-    @engine.sequential_transaction_id_source(0U),
-    loopback_destination(),
-    @engine.default_retransmission_policy,
-    @engine.LongTerm("user", "pass"),
-  ).unwrap()
-}
-
-///|
 fn long_term_test_key() -> @protocol.LongTermCredentialKey {
   @protocol.LongTermCredentialKey::from_credentials(
     "user", "example.org", "pass",

@@ -197,6 +197,56 @@ fn verified_or_rejected(verified : Bool) -> ResponseIntegrity {
 }
 
 ///|
+/// The long-term mechanism's discard rules for a response that passed the
+/// integrity check (RFC 8489 §9.2.5). The response is dropped as if never
+/// received — retransmissions continue — when it is:
+/// - a 400 error response that is not authenticated. The RFC says a 400
+///   without MESSAGE-INTEGRITY(-SHA256) "MUST be discarded, as if it were
+///   never received" and notes "the 400 response will never reach the
+///   application, resulting in a timeout". Once a key exists, unsigned
+///   responses are already `Rejected`, so this rule bites exactly before the
+///   first challenge is answered, when nothing can be verified. Requiring an
+///   *authenticated* 400 rather than the mere presence of an integrity
+///   attribute keeps a forger from slipping past it with garbage HMAC bytes.
+/// - any response other than 401/438 whose NONCE cookie has the "Password
+///   algorithms" bit set while PASSWORD-ALGORITHMS is absent ("MUST be
+///   ignored").
+/// Only `LongTerm` transactions are affected.
+fn long_term_response_ignored(
+  transaction : Transaction,
+  message : @protocol.Message,
+  integrity : ResponseIntegrity,
+) -> Bool {
+  if !(transaction.credential is LongTerm(_, _)) {
+    return false
+  }
+  let code = match find_error_code(message) {
+    Some(error_code) => Some(error_code.code())
+    None => None
+  }
+  if message.header().message_class() == @protocol.ErrorResponse &&
+    code == Some(@protocol.error_bad_request) &&
+    integrity != Authenticated {
+    return true
+  }
+  if code == Some(@protocol.error_unauthenticated) ||
+    code == Some(@protocol.error_stale_nonce) {
+    return false
+  }
+  let advertises_algorithms = match
+    find_text_value(message, @protocol.attribute_nonce) {
+    Some(nonce) =>
+      match @protocol.parse_nonce_cookie(nonce) {
+        Some(features) => features.password_algorithms()
+        None => false
+      }
+    None => false
+  }
+  advertises_algorithms &&
+  message.find_attribute(@protocol.attribute_password_algorithms) is None
+}
+
+///|
 /// Recomputes the long-term key from `transaction.credential` and the realm
 /// a prior challenge established, rather than caching the derived
 /// `LongTermCredentialKey` itself (which carries no `Eq`/`Debug`, unlike

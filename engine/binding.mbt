@@ -91,7 +91,8 @@ pub fn start_binding(
 /// attributes appended after the integrity attribute have no effect, and
 /// `EmitSuccess`/`EmitIndication` carry that view. A message carrying a
 /// FINGERPRINT that does not verify is dropped before correlation
-/// (`fingerprint_acceptable`). A verified response carrying
+/// (`fingerprint_acceptable`). Long-term transactions also drop the
+/// responses RFC 8489 §9.2.5 says to discard (`long_term_response_ignored`). A verified response carrying
 /// unknown comprehension-required attributes fails the transaction
 /// (RFC 8489 §6.3.3/§6.3.4), success or error alike, without attempting a
 /// challenge retry; "known" means every RFC 8489 attribute type.
@@ -115,6 +116,9 @@ fn Engine::handle_message_received(
       Ok(transaction) =>
         match verify_response_integrity(transaction, bytes) {
           Rejected => []
+          integrity if long_term_response_ignored(
+              transaction, message, integrity,
+            ) => []
           integrity =>
             match
               message.unknown_comprehension_required(
