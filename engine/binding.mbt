@@ -88,7 +88,10 @@ pub fn start_binding(
 /// `verify_response_integrity`): a forged response must not be able to
 /// complete, fail, or otherwise disturb an authenticated transaction.
 /// A message carrying a FINGERPRINT that does not verify is dropped before
-/// correlation (`fingerprint_acceptable`).
+/// correlation (`fingerprint_acceptable`). A verified response carrying
+/// unknown comprehension-required attributes fails the transaction
+/// (RFC 8489 §7.3.3/§7.3.4), success or error alike, without attempting a
+/// challenge retry; "known" means every RFC 8489 attribute type.
 fn Engine::handle_message_received(
   self : Engine,
   bytes : Bytes,
@@ -103,7 +106,17 @@ fn Engine::handle_message_received(
           if !verify_response_integrity(transaction, bytes) {
             []
           } else {
-            binding_response_effects(transaction, message)
+            match
+              message.unknown_comprehension_required(
+                @protocol.rfc8489_attribute_types[:],
+              ) {
+              [] => binding_response_effects(transaction, message)
+              unknown =>
+                fail_transaction(
+                  transaction,
+                  UnknownComprehensionRequired(unknown),
+                )
+            }
           }
       }
   }
@@ -149,17 +162,20 @@ fn handle_error_response(
 ) -> Array[Effect] {
   match maybe_retry_challenge(transaction, message) {
     Some(effects) => effects
-    None => {
-      let cancel = transaction.cancel_current_timer()
-      transaction.state = Failed
-      cancel.add([
-        EmitProtocolError(
-          transaction.transaction_id,
-          extract_error_reason(message),
-        ),
-      ])
-    }
+    None => fail_transaction(transaction, extract_error_reason(message))
   }
+}
+
+///|
+/// Terminal failure: cancels the pending timer, marks the transaction
+/// `Failed`, and reports `reason`.
+fn fail_transaction(
+  transaction : Transaction,
+  reason : ProtocolErrorReason,
+) -> Array[Effect] {
+  let cancel = transaction.cancel_current_timer()
+  transaction.state = Failed
+  cancel.add([EmitProtocolError(transaction.transaction_id, reason)])
 }
 
 ///|

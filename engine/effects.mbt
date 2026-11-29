@@ -11,6 +11,10 @@ pub(all) enum ProtocolErrorReason {
   TransportFailure
   /// A long-term-credential challenge loop exceeded its retry budget.
   AuthenticationFailed
+  /// The response carried comprehension-required attributes this stack does
+  /// not understand (RFC 8489 §7.3.3, §7.3.4), listed in first-occurrence
+  /// order; the response is discarded and the transaction fails.
+  UnknownComprehensionRequired(Array[UInt])
 } derive(Eq, @debug.Debug)
 
 ///|
