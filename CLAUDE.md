@@ -16,7 +16,7 @@ Toolchain audited 2026-08-20 with Moon `0.1.20260819`, MoonC `0.10.9+6e6c44045`,
 
 ## Commands
 
-Required verification loop for every coherent change (from `DEVELOPMENT.md`):
+Required verification loop for every coherent change:
 
 ```sh
 moon fmt
@@ -109,7 +109,7 @@ Implicit design invariants worth preserving when extending `engine` (none of the
 
 ### Dependencies
 
-Cryptography and async I/O are kept behind narrow internal adapters (see `DEPENDENCIES.md` for the full audit table): `moonbitlang/x@0.5.1` supplies SHA-1/SHA-256/MD5/HMAC; CRC-32 is vendored rather than pulled in as a dependency; secure random bytes and an async runtime (`moonbitlang/async`, needed for native UDP/TCP/TLS/timers) are still unresolved and must not leak into `protocol` or `engine` — only into future transport packages.
+Only pinned `moonbitlang/*` modules are allowed (enforced by `.githooks/pre-commit`). Cryptography is kept behind one narrow internal adapter: `moonbitlang/x@0.5.1` supplies SHA-1/SHA-256/MD5/HMAC to `protocol` only (`crypto_backend.mbt`); CRC-32 is vendored rather than pulled in as a dependency. `moonbitlang/async@0.21.0` (native UDP/TCP/TLS/timers) is confined to `cmd/main`, which also hosts the secure `TransactionId` source; it must never leak into `protocol`, `engine` or `server` — only into a future transport package.
 
 ## Testing conventions
 
