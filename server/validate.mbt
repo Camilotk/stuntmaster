@@ -30,6 +30,10 @@ pub(all) enum IgnoreReason {
   /// An indication with unknown comprehension-required attributes
   /// (§6.3.2: discarded and processing ceases).
   UnknownAttributesInIndication(Array[UInt])
+  /// A valid indication: indications are never answered (§6.3.2).
+  IndicationReceived
+  /// No response, not even a 500, could be encoded.
+  ResponseEncodingFailed
 } derive(Eq, @debug.Debug)
 
 ///|

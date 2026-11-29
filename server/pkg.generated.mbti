@@ -9,17 +9,27 @@ import {
 // Values
 pub fn classify_inbound(BytesView) -> Inbound
 
+pub fn process_binding_request(BytesView, @protocol.TransportAddress, ServerConfig) -> ServerOutcome
+
 pub let supported_methods : ReadOnlyArray[@protocol.Method]
 
 // Errors
 
 // Types and methods
+pub(all) enum FingerprintPolicy {
+  NeverFingerprint
+  MirrorRequest
+  AlwaysFingerprint
+} derive(Eq, @debug.Debug)
+
 pub(all) enum IgnoreReason {
   Undecodable(@protocol.DecodeError)
   UnexpectedResponse
   UnsupportedMethod(@protocol.Method)
   BadFingerprint
   UnknownAttributesInIndication(Array[UInt])
+  IndicationReceived
+  ResponseEncodingFailed
 } derive(Eq, @debug.Debug)
 
 pub(all) enum Inbound {
@@ -27,6 +37,19 @@ pub(all) enum Inbound {
   ProcessIndication(@protocol.Message)
   RejectUnknownAttributes(@protocol.Message, Array[UInt])
   Ignore(IgnoreReason)
+} derive(Eq, @debug.Debug)
+
+pub struct ServerConfig {
+  software : @protocol.WireText?
+  fingerprint : FingerprintPolicy
+} derive(Eq, @debug.Debug)
+pub fn ServerConfig::fingerprint(Self) -> FingerprintPolicy
+pub fn ServerConfig::new(software? : @protocol.WireText, fingerprint? : FingerprintPolicy) -> Self
+pub fn ServerConfig::software(Self) -> @protocol.WireText?
+
+pub(all) enum ServerOutcome {
+  Respond(Bytes)
+  Drop(IgnoreReason)
 } derive(Eq, @debug.Debug)
 
 // Type aliases
