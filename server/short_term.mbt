@@ -23,11 +23,9 @@ pub fn process_short_term_binding_request(
   config : ServerConfig,
   lookup_password : (String) -> Bytes?,
 ) -> ServerOutcome {
-  let (request, unknown) = match classify_inbound(datagram) {
-    Ignore(reason) => return Drop(reason)
-    ProcessIndication(_) => return Drop(IndicationReceived)
-    ProcessRequest(request) => (request, [])
-    RejectUnknownAttributes(request, unknown) => (request, unknown)
+  let (request, unknown) = match accept_request(datagram, config) {
+    Ok(value) => value
+    Err(outcome) => return outcome
   }
   let has_integrity = request.find_attribute(
       @protocol.attribute_message_integrity,

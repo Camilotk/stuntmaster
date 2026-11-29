@@ -181,3 +181,88 @@ test "an engine client completes a binding against the server" {
     _ => fail("expected EmitSuccess")
   }
 }
+
+///|
+fn request_with_raw_attribute(attribute_type : UInt, value : Bytes) -> Bytes {
+  @protocol.encode_message(
+    @protocol.build_binding_request(server_test_id(), [
+      @protocol.AttributeFrame::new(attribute_type, value[:]).unwrap(),
+    ]).unwrap(),
+  ).unwrap()
+}
+
+///|
+test "malformed attribute values in a request get a 400" {
+  for
+    request in [
+      // REALM that is not UTF-8.
+      request_with_raw_attribute(@protocol.attribute_realm, b"\xFF\xFE"),
+      // USERHASH one byte short of 32.
+      request_with_raw_attribute(
+        @protocol.attribute_userhash,
+        Bytes::make(31, b'\x00'),
+      ),
+      // PASSWORD-ALGORITHM whose parameters overrun the value.
+      request_with_raw_attribute(
+        @protocol.attribute_password_algorithm, b"\x00\x02\x00\x08",
+      ),
+    ] {
+    let response = respond_bytes(
+      @server.process_binding_request(
+        request[:],
+        client_ipv4(),
+        @server.ServerConfig::new(),
+      ),
+    )
+    let message = @protocol.decode_message(response[:]).unwrap()
+    @test.assert_eq(error_code_of(message), 400U)
+    @test.assert_eq(message.header().transaction_id(), server_test_id())
+  }
+}
+
+///|
+test "well-formed and out-of-place attributes do not trigger a 400" {
+  let software = request_with_raw_attribute(
+    @protocol.attribute_software, b"client 1.0",
+  )
+  // ERROR-CODE has no business in a request; it is ignored, not checked.
+  let error_code = request_with_raw_attribute(
+    @protocol.attribute_error_code, b"\x00",
+  )
+  for request in [software, error_code] {
+    let message = @protocol.decode_message(
+      respond_bytes(
+        @server.process_binding_request(
+          request[:],
+          client_ipv4(),
+          @server.ServerConfig::new(),
+        ),
+      )[:],
+    ).unwrap()
+    @test.assert_eq(message.header().message_class(), @protocol.SuccessResponse)
+  }
+}
+
+///|
+test "authenticated entry points also reject malformed values with 400" {
+  let request = request_with_raw_attribute(@protocol.attribute_nonce, b"\xC0")
+  for
+    outcome in [
+      @server.process_short_term_binding_request(
+        request[:],
+        client_ipv4(),
+        @server.ServerConfig::new(),
+        rfc5769_lookup,
+      ),
+      @server.process_long_term_binding_request(
+        request[:],
+        client_ipv4(),
+        @server.ServerConfig::new(),
+        long_term_auth(true, None, []),
+      ),
+    ] {
+    let message = @protocol.decode_message(respond_bytes(outcome)[:]).unwrap()
+    @test.assert_eq(error_code_of(message), 400U)
+    assert_true(has_no_credentials(message))
+  }
+}

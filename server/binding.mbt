@@ -58,6 +58,8 @@ pub(all) enum ServerOutcome {
 ///   XOR-MAPPED-ADDRESS is `source` (no legacy MAPPED-ADDRESS, §14.1).
 /// - A request with unknown comprehension-required attributes is answered
 ///   with 420 listing all of them in UNKNOWN-ATTRIBUTES.
+/// - A request whose known attributes have malformed values (see
+///   `has_malformed_attribute`) is answered with 400.
 /// - Indications and every `Ignore` case of `classify_inbound` send nothing.
 ///
 /// Responses keep the request's method and transaction id, carry SOFTWARE
@@ -68,21 +70,77 @@ pub fn process_binding_request(
   source : @protocol.TransportAddress,
   config : ServerConfig,
 ) -> ServerOutcome {
-  match classify_inbound(datagram) {
-    Ignore(reason) => Drop(reason)
-    ProcessIndication(_) => Drop(IndicationReceived)
-    ProcessRequest(request) => {
-      let id = request.header().transaction_id()
-      let built = @protocol.build_binding_success_response(
-        id,
-        source,
-        software_attributes(config),
-      )
-      finish_response(request, built, config, Unsigned)
-    }
-    RejectUnknownAttributes(request, unknown) =>
-      unknown_attributes_response(request, unknown, config, Unsigned)
+  let (request, unknown) = match accept_request(datagram, config) {
+    Ok(value) => value
+    Err(outcome) => return outcome
   }
+  if unknown.length() > 0 {
+    return unknown_attributes_response(request, unknown, config, Unsigned)
+  }
+  let built = @protocol.build_binding_success_response(
+    request.header().transaction_id(),
+    source,
+    software_attributes(config),
+  )
+  finish_response(request, built, config, Unsigned)
+}
+
+///|
+/// The intake every `process_*` entry point shares: `classify_inbound`,
+/// then a 400 (Bad Request) for a request whose known attributes have
+/// malformed values. On success, returns the request plus its unknown
+/// comprehension-required attribute types (empty when none); `Err` holds
+/// the outcome to return as is.
+fn accept_request(
+  datagram : BytesView,
+  config : ServerConfig,
+) -> Result[(@protocol.Message, Array[UInt]), ServerOutcome] {
+  let (request, unknown) = match classify_inbound(datagram) {
+    Ignore(reason) => return Err(Drop(reason))
+    ProcessIndication(_) => return Err(Drop(IndicationReceived))
+    ProcessRequest(request) => (request, [])
+    RejectUnknownAttributes(request, unknown) => (request, unknown)
+  }
+  if has_malformed_attribute(request) {
+    Err(bad_request(request, config))
+  } else {
+    Ok((request, unknown))
+  }
+}
+
+///|
+/// Whether any attribute a request may legitimately carry has a value its
+/// decoder rejects (e.g. a REALM that is not UTF-8 or too long, a USERHASH
+/// that is not 32 bytes). Such a request is malformed and earns a 400
+/// (RFC 8489 §6.3.1). Known attributes that do not belong in a request are
+/// ignored rather than checked (§6.3), and FINGERPRINT has already been
+/// verified by `classify_inbound`.
+fn has_malformed_attribute(request : @protocol.Message) -> Bool {
+  for frame in request.attributes() {
+    let attribute_type = frame.attribute_type()
+    let malformed = if attribute_type == @protocol.attribute_username ||
+      attribute_type == @protocol.attribute_realm ||
+      attribute_type == @protocol.attribute_nonce ||
+      attribute_type == @protocol.attribute_software {
+      @protocol.decode_text_attribute(frame) is Err(_)
+    } else if attribute_type == @protocol.attribute_userhash {
+      @protocol.decode_userhash(frame) is Err(_)
+    } else if attribute_type == @protocol.attribute_password_algorithm {
+      @protocol.decode_password_algorithm(frame) is Err(_)
+    } else if attribute_type == @protocol.attribute_password_algorithms {
+      @protocol.decode_password_algorithms(frame) is Err(_)
+    } else if attribute_type == @protocol.attribute_message_integrity {
+      @protocol.decode_message_integrity(frame) is Err(_)
+    } else if attribute_type == @protocol.attribute_message_integrity_sha256 {
+      @protocol.decode_message_integrity_sha256(frame) is Err(_)
+    } else {
+      false
+    }
+    if malformed {
+      return true
+    }
+  }
+  false
 }
 
 ///|
