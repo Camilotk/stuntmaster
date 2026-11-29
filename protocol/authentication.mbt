@@ -10,6 +10,7 @@ pub(all) enum AuthenticationError {
   MessageIntegrityAlreadyPresent
   MissingMessageIntegrity
   InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
+  UnsupportedPasswordAlgorithm(UInt)
 } derive(Eq, @debug.Debug)
 
 ///|
@@ -68,14 +69,13 @@ pub fn ShortTermCredential::verify(
 }
 
 ///|
-/// Derives the legacy MD5 long-term key from caller-preprocessed UTF-8 fields.
-///
-/// This function does not apply OpaqueString, SASLprep, or password-algorithm negotiation.
-pub fn LongTermCredentialKey::from_credentials(
+/// Serialises `username ":" realm ":" password` as UTF-8, the input every
+/// long-term key derivation hashes (RFC 8489 §9.2.2).
+fn long_term_key_input(
   username : StringView,
   realm : StringView,
   password : StringView,
-) -> LongTermCredentialKey {
+) -> Bytes {
   let username_bytes = @utf8.encode(username)
   let realm_bytes = @utf8.encode(realm)
   let password_bytes = @utf8.encode(password)
@@ -95,11 +95,57 @@ pub fn LongTermCredentialKey::from_credentials(
     0,
     password_bytes.length(),
   )
-  LongTermCredentialKey::{ bytes: md5_digest(Bytes::from_array(output)[:]) }
+  Bytes::from_array(output)
 }
 
 ///|
-/// Returns the sensitive 16-byte MD5 key derived from the credential fields.
+/// Derives the legacy MD5 long-term key from caller-preprocessed UTF-8 fields.
+///
+/// This function does not apply OpaqueString, SASLprep, or password-algorithm
+/// negotiation; it is equivalent to `from_credentials_with_algorithm` with
+/// `PasswordAlgorithm::md5()`.
+pub fn LongTermCredentialKey::from_credentials(
+  username : StringView,
+  realm : StringView,
+  password : StringView,
+) -> LongTermCredentialKey {
+  LongTermCredentialKey::{
+    bytes: md5_digest(long_term_key_input(username, realm, password)[:]),
+  }
+}
+
+///|
+/// Derives the long-term key selected by a PASSWORD-ALGORITHM (RFC 8489
+/// §9.2.2): `key = H(username ":" realm ":" password)` where H is MD5
+/// (16-byte key) or SHA-256 (32-byte key). The resulting key is the HMAC key
+/// for whichever integrity attribute the message carries.
+///
+/// Fields must already be preprocessed (OpaqueString for realm and
+/// password). Unregistered algorithms, and registered ones with non-empty
+/// parameters (§18.5.1 defines both with none), fail closed with
+/// `UnsupportedPasswordAlgorithm`.
+pub fn LongTermCredentialKey::from_credentials_with_algorithm(
+  username : StringView,
+  realm : StringView,
+  password : StringView,
+  algorithm : PasswordAlgorithm,
+) -> Result[LongTermCredentialKey, AuthenticationError] {
+  if algorithm.parameters().length() != 0 {
+    return Err(UnsupportedPasswordAlgorithm(algorithm.algorithm()))
+  }
+  let input = long_term_key_input(username, realm, password)
+  if algorithm.algorithm() == password_algorithm_md5 {
+    Ok(LongTermCredentialKey::{ bytes: md5_digest(input[:]) })
+  } else if algorithm.algorithm() == password_algorithm_sha256 {
+    Ok(LongTermCredentialKey::{ bytes: sha256_digest(input[:]) })
+  } else {
+    Err(UnsupportedPasswordAlgorithm(algorithm.algorithm()))
+  }
+}
+
+///|
+/// Returns the sensitive key derived from the credential fields: 16 bytes for
+/// MD5, 32 bytes for SHA-256.
 pub fn LongTermCredentialKey::bytes(self : LongTermCredentialKey) -> BytesView {
   self.bytes[:]
 }

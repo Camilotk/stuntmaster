@@ -220,6 +220,7 @@ pub(all) enum AuthenticationError {
   MessageIntegrityAlreadyPresent
   MissingMessageIntegrity
   InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
+  UnsupportedPasswordAlgorithm(UInt)
 } derive(Eq, @debug.Debug)
 
 pub(all) enum BindingBuildError {
@@ -309,6 +310,7 @@ pub fn LongTermCredentialKey::append_message_integrity(Self, BytesView) -> Resul
 pub fn LongTermCredentialKey::append_message_integrity_sha256(Self, BytesView) -> Result[Bytes, AuthenticationError]
 pub fn LongTermCredentialKey::bytes(Self) -> BytesView
 pub fn LongTermCredentialKey::from_credentials(StringView, StringView, StringView) -> Self
+pub fn LongTermCredentialKey::from_credentials_with_algorithm(StringView, StringView, StringView, PasswordAlgorithm) -> Result[Self, AuthenticationError]
 pub fn LongTermCredentialKey::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
 pub fn LongTermCredentialKey::verify_message_integrity_sha256(Self, BytesView) -> Result[Unit, AuthenticationError]
 pub fn LongTermCredentialKey::verify_preferred_message_integrity(Self, BytesView) -> Result[VerifiedMessageIntegrity, AuthenticationError]
