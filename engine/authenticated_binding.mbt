@@ -57,6 +57,9 @@ pub(all) enum AuthenticatedBindingError {
 /// request is sent bare, expecting a challenge (`Engine::handle_message_received`
 /// -> `maybe_retry_challenge` handles the retry when it arrives).
 ///
+/// `reliability` is as for `start_binding`; it decides how a response that
+/// fails its integrity check is handled (RFC 8489 §9.1.4, §9.2.5).
+///
 /// For `LongTerm`, `generate_id` is called
 /// `1 + default_max_challenge_retries + default_max_stale_nonce_retries`
 /// times: once for the request and once per possible retry, because every
@@ -70,6 +73,7 @@ pub fn start_authenticated_binding(
   destination : @protocol.TransportAddress,
   policy : RetransmissionPolicy,
   credential : CredentialConfig,
+  reliability? : TransportReliability = Unreliable,
 ) -> Result[(BindingHandle, Array[Effect]), AuthenticatedBindingError] {
   let transaction_id = generate_id()
   let empty_attributes : Array[@protocol.AttributeFrame] = []
@@ -108,14 +112,16 @@ pub fn start_authenticated_binding(
     NoCredential | ShortTerm(_) | ShortTermWithUsername(_, _) => []
   }
   let request = OutboundRequest::new(
-    transaction_id,
-    Binding,
-    destination,
-    signed,
-    policy,
-    credential,
-    default_max_challenge_retries,
-  ).with_retry_transaction_ids(retry_ids)
+      transaction_id,
+      Binding,
+      destination,
+      signed,
+      policy,
+      credential,
+      default_max_challenge_retries,
+    )
+    .with_retry_transaction_ids(retry_ids)
+    .with_transport_reliability(reliability)
   let effects = engine.handle(SendRequested(request))
   if effects.is_empty() {
     Err(DuplicateTransactionId)
@@ -146,13 +152,27 @@ priv enum ResponseIntegrity {
 /// key has been established (`transaction.realm` set by a prior
 /// `retry_with_challenge`); the very first `401`/`438`, before any key
 /// exists, is necessarily unauthenticated per RFC 8489 §9.2 and is
-/// `Unauthenticated`. A `Rejected` response is silently dropped by the
-/// caller rather than failing the transaction — an attacker
-/// who cannot forge a valid MESSAGE-INTEGRITY gets no leverage over an
-/// authenticated transaction's outcome (spoofed success, spoofed failure,
-/// or draining the challenge-retry budget).
+/// `Unauthenticated`, and so — even after the key exists — is a 400/401/438
+/// error carrying no integrity attribute at all
+/// (`expected_unsigned_long_term_error`), which the RFC lets servers send
+/// unsigned.
+///
+/// Over an unreliable transport a `Rejected` response is discarded
+/// (`binding.mbt::integrity_rejected`) rather than failing the transaction,
+/// so an attacker who cannot forge a valid MESSAGE-INTEGRITY cannot spoof a
+/// success; at worst the eventual timeout is reported as
+/// `IntegrityViolation`. Over a reliable transport RFC 8489 §9.1.4/§9.2.5
+/// require ending the transaction at once with `IntegrityViolation` —
+/// injecting into a TCP stream needs an on-path attacker, and TLS rules it
+/// out. Unsigned 401/438 are then constrained by `maybe_retry_challenge`
+/// (no key change, no early end over UDP). Residual exposure the RFC
+/// accepts (§16.1.1: authentication-related errors "cannot be protected by
+/// MESSAGE-INTEGRITY"): forged unsigned 438s under the same realm can spend
+/// the stale-nonce budget, and over TCP/TLS a forged unsigned 401 can end
+/// the transaction.
 fn verify_response_integrity(
   transaction : Transaction,
+  message : @protocol.Message,
   raw_bytes : Bytes,
 ) -> ResponseIntegrity {
   match transaction.credential {
@@ -166,6 +186,11 @@ fn verify_response_integrity(
     LongTerm(_, _) =>
       if transaction.realm is None {
         // Before the first challenge is answered no key exists (§9.2).
+        Unauthenticated
+      } else if expected_unsigned_long_term_error(message) {
+        // §9.2.4 lets the server send these without integrity, and §9.2.5
+        // handles them (401/438 challenge rules, 400 discard) before its
+        // integrity rule; they continue as unauthenticated.
         Unauthenticated
       } else {
         // Once a key exists, failing to rebuild it must fail closed.
@@ -188,6 +213,36 @@ fn verify_response_integrity(
 }
 
 ///|
+/// A 400, 401 or 438 error response carrying neither MESSAGE-INTEGRITY nor
+/// MESSAGE-INTEGRITY-SHA256. Under the long-term mechanism these may
+/// legitimately arrive unsigned even after credentials were sent: a 401 or
+/// 438 "MAY include" integrity (RFC 8489 §9.2.4) and for a 400 the client
+/// "MUST NOT expect" it (§14.8). §9.2.5 deals with them through its 401/438
+/// and 400 rules, ahead of its general integrity rule. A present but wrong
+/// integrity attribute is still a failure.
+fn expected_unsigned_long_term_error(message : @protocol.Message) -> Bool {
+  if message.header().message_class() != @protocol.ErrorResponse {
+    return false
+  }
+  let has_integrity = message.find_attribute(
+      @protocol.attribute_message_integrity,
+    )
+    is Some(_) ||
+    message.find_attribute(@protocol.attribute_message_integrity_sha256)
+    is Some(_)
+  if has_integrity {
+    return false
+  }
+  match find_error_code(message) {
+    Some(error_code) =>
+      error_code.code() == @protocol.error_bad_request ||
+      error_code.code() == @protocol.error_unauthenticated ||
+      error_code.code() == @protocol.error_stale_nonce
+    None => false
+  }
+}
+
+///|
 fn verified_or_rejected(verified : Bool) -> ResponseIntegrity {
   if verified {
     Authenticated
@@ -203,9 +258,10 @@ fn verified_or_rejected(verified : Bool) -> ResponseIntegrity {
 /// - a 400 error response that is not authenticated. The RFC says a 400
 ///   without MESSAGE-INTEGRITY(-SHA256) "MUST be discarded, as if it were
 ///   never received" and notes "the 400 response will never reach the
-///   application, resulting in a timeout". Once a key exists, unsigned
-///   responses are already `Rejected`, so this rule bites exactly before the
-///   first challenge is answered, when nothing can be verified. Requiring an
+///   application, resulting in a timeout". It applies before the first
+///   challenge is answered, when nothing can be verified, and after it too:
+///   an unsigned 400 is then `Unauthenticated`
+///   (`expected_unsigned_long_term_error`) and discarded here. Requiring an
 ///   *authenticated* 400 rather than the mere presence of an integrity
 ///   attribute keeps a forger from slipping past it with garbage HMAC bytes.
 /// - any response other than 401/438 whose NONCE cookie has the "Password
@@ -326,10 +382,32 @@ fn first_supported_algorithm(
 /// Extension point called from `binding.mbt::handle_error_response` for
 /// every correlated STUN error response. Returns `None` (defer to the
 /// plain failure path) unless `transaction` carries a `LongTerm` credential
-/// and `message` is a fresh, retryable `401`/`438` challenge.
+/// and `message` is a `401`/`438` challenge; `Some(effects)` otherwise —
+/// a retry, a terminal `AuthenticationFailed`, or `[]` when the challenge is
+/// discarded. `authenticated` says whether the response's integrity was
+/// verified (`ResponseIntegrity::Authenticated`).
+///
+/// RFC 8489 lets a server send 401/438 unsigned (§9.2.4), and
+/// `verify_response_integrity` lets them through. Without a check of its
+/// own, though, an unsigned challenge could be forged to change the outcome.
+/// So once a key exists, an *unauthenticated* challenge may only bring a
+/// new NONCE under the same REALM and password algorithm:
+/// - one that would change the realm or the algorithm — and so the key — is
+///   discarded; only a signed challenge may do that;
+/// - a 401 under unchanged credentials means they were rejected (§9.2.5
+///   forbids retrying it). Over a reliable transport that ends the
+///   transaction with `AuthenticationFailed`. Over an unreliable one it is
+///   remembered rather than acted on, so a forged 401 cannot pre-empt a
+///   genuine success; if nothing better arrives, the timeout is reported as
+///   `AuthenticationFailed`;
+/// - a 438 is retried with the new NONCE ("MUST retry", within its budget).
+/// Over an unreliable transport no unprotected challenge ever ends the
+/// transaction — not even when the budget is spent or the challenge is
+/// malformed — and its retry does not clear what the attempt has recorded.
 fn maybe_retry_challenge(
   transaction : Transaction,
   message : @protocol.Message,
+  authenticated : Bool,
 ) -> Array[Effect]? {
   let (username, password) = match transaction.credential {
     LongTerm(username, password) => (username, password)
@@ -344,26 +422,30 @@ fn maybe_retry_challenge(
     return None
   }
   let stale_nonce = error_code.code() == @protocol.error_stale_nonce
+  let key_exists = transaction.realm is Some(_)
   // RFC 8489 §9.2.5: a 401 "MUST NOT" be retried "if it is not changing the
   // USERNAME, USERHASH, REALM, or its associated password from the previous
   // attempt". Username and password are fixed for the transaction, so the
   // only possible changes are the REALM and the password algorithm (which
-  // changes the derived key). With both unchanged the credentials were
-  // rejected. A 438 MUST be retried (bounded by its own budget).
-  let credentials_unchanged = !stale_nonce &&
-    (match
-      (transaction.realm, find_text_value(message, @protocol.attribute_realm)) {
-      (Some(previous), Some(offered)) =>
-        previous == offered &&
-        (match challenge_negotiation(message) {
-          Ok(Some((_, chosen))) =>
-            transaction.password_algorithm == Some(chosen)
-          Ok(None) => transaction.password_algorithm is None
-          // A challenge that cannot be negotiated is refused further down.
-          Err(_) => false
-        })
-      _ => false
-    })
+  // changes the derived key).
+  let same_credentials = key_exists &&
+    challenge_keeps_credentials(transaction, message)
+  // An unsigned challenge while a key exists could be forged. It may bring
+  // a new NONCE, but over an unreliable transport it must never be the
+  // reason a transaction ends: every terminal path below discards it
+  // instead (`may_end` is false).
+  let unprotected = key_exists && !authenticated
+  let may_end = !(unprotected && transaction.transport_reliability == Unreliable)
+  if unprotected && !same_credentials {
+    return Some([])
+  }
+  if !stale_nonce && same_credentials {
+    if !may_end {
+      transaction.authentication_rejection_seen = true
+      return Some([])
+    }
+    return Some(fail_transaction(transaction, AuthenticationFailed))
+  }
   let budget_spent = if stale_nonce {
     transaction.stale_nonce_retries >= transaction.stale_nonce_retry_limit
   } else {
@@ -371,19 +453,24 @@ fn maybe_retry_challenge(
   }
   // Running out of spare transaction ids also spends the budget: RFC 8489
   // §5 forbids reusing the current one.
-  if credentials_unchanged ||
-    budget_spent ||
-    transaction.next_spare_transaction_id() is None {
-    let cancel = transaction.cancel_current_timer()
-    transaction.state = Failed
-    return Some(
-      cancel.add([
-        EmitProtocolError(transaction.transaction_id, AuthenticationFailed),
-      ]),
-    )
+  if budget_spent || transaction.next_spare_transaction_id() is None {
+    if !may_end {
+      return Some([])
+    }
+    return Some(fail_transaction(transaction, AuthenticationFailed))
   }
-  match retry_with_challenge(transaction, message, username, password) {
-    Err(_) => None
+  // A retry answering an unprotected challenge keeps what the attempt has
+  // recorded; only a trusted challenge starts a clean attempt.
+  match
+    retry_with_challenge(
+      transaction,
+      message,
+      username,
+      password,
+      clear_attempt_record=!unprotected,
+    ) {
+    // A challenge too malformed to answer (e.g. no NONCE).
+    Err(_) => if may_end { None } else { Some([]) }
     Ok(effects) => {
       // Each budget counts only its own retries.
       if stale_nonce {
@@ -393,6 +480,26 @@ fn maybe_retry_challenge(
       }
       Some(effects)
     }
+  }
+}
+
+///|
+/// Whether `message`'s REALM and the password algorithm it would negotiate
+/// both match the ones the transaction's current key was derived from.
+fn challenge_keeps_credentials(
+  transaction : Transaction,
+  message : @protocol.Message,
+) -> Bool {
+  match
+    (transaction.realm, find_text_value(message, @protocol.attribute_realm)) {
+    (Some(previous), Some(offered)) =>
+      previous == offered &&
+      (match challenge_negotiation(message) {
+        Ok(Some((_, chosen))) => transaction.password_algorithm == Some(chosen)
+        Ok(None) => transaction.password_algorithm is None
+        Err(_) => false
+      })
+    _ => false
   }
 }
 
@@ -510,6 +617,7 @@ fn retry_with_challenge(
   message : @protocol.Message,
   username : String,
   password : String,
+  clear_attempt_record~ : Bool,
 ) -> Result[Array[Effect], Unit] {
   let retry_id = match transaction.next_spare_transaction_id() {
     Some(next) => next
@@ -582,6 +690,13 @@ fn retry_with_challenge(
   transaction.rotate_wire_transaction_id()
   transaction.request = signed
   transaction.retransmit_count = 0
+  // A new request is a new attempt: what the old one heard no longer counts
+  // — unless the retry answers an unprotected challenge, which must not be
+  // able to wipe a recorded integrity failure or rejection.
+  if clear_attempt_record {
+    transaction.integrity_failure_seen = false
+    transaction.authentication_rejection_seen = false
+  }
   transaction.realm = Some(realm_wire)
   transaction.password_algorithm = password_algorithm
   let cancel = transaction.cancel_current_timer()

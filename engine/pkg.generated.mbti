@@ -25,9 +25,9 @@ pub fn send_binding_indication(() -> @protocol.TransactionId, @protocol.Transpor
 
 pub fn sequential_transaction_id_source(UInt) -> () -> @protocol.TransactionId
 
-pub fn start_authenticated_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, CredentialConfig) -> Result[(BindingHandle, Array[Effect]), AuthenticatedBindingError]
+pub fn start_authenticated_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, CredentialConfig, reliability? : TransportReliability) -> Result[(BindingHandle, Array[Effect]), AuthenticatedBindingError]
 
-pub fn start_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy) -> Result[(BindingHandle, Array[Effect]), StartBindingError]
+pub fn start_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, reliability? : TransportReliability) -> Result[(BindingHandle, Array[Effect]), StartBindingError]
 
 pub fn start_transmission(Transaction) -> Array[Effect]
 
@@ -116,12 +116,12 @@ pub struct OutboundRequest {
   policy : RetransmissionPolicy
   credential : CredentialConfig
   challenge_retry_limit : Int
-  retry_transaction_ids : Array[@protocol.TransactionId]
-  stale_nonce_retry_limit : Int
+  // private fields
 } derive(Eq, @debug.Debug)
 pub fn OutboundRequest::new(@protocol.TransactionId, @protocol.Method, @protocol.TransportAddress, Bytes, RetransmissionPolicy, CredentialConfig, Int) -> Self
 pub fn OutboundRequest::with_retry_transaction_ids(Self, ArrayView[@protocol.TransactionId]) -> Self
 pub fn OutboundRequest::with_stale_nonce_retry_limit(Self, Int) -> Self
+pub fn OutboundRequest::with_transport_reliability(Self, TransportReliability) -> Self
 
 pub(all) enum ProtocolErrorReason {
   ServerError(@protocol.ErrorCode)
@@ -130,6 +130,7 @@ pub(all) enum ProtocolErrorReason {
   AuthenticationFailed
   UnknownComprehensionRequired(Array[UInt])
   TryAlternate(AlternateServer)
+  IntegrityViolation
 } derive(Eq, @debug.Debug)
 
 pub struct RetransmissionPolicy {
@@ -195,6 +196,11 @@ pub(all) enum TransactionState {
   Completed
   Failed
   Cancelled
+} derive(Eq, @debug.Debug)
+
+pub(all) enum TransportReliability {
+  Unreliable
+  Reliable
 } derive(Eq, @debug.Debug)
 
 // Type aliases

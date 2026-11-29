@@ -48,11 +48,16 @@ fn build_binding_request(
 /// transaction id, builds and encodes the Binding Request, and hands it to
 /// the engine. Returns the handle plus the initial effects (encode already
 /// done — send + schedule the first retransmission timer).
+///
+/// `reliability` says whether `destination` is reached over UDP/DTLS
+/// (`Unreliable`, the default) or TCP/TLS (`Reliable`); pair `Reliable` with
+/// `reliable_transport_policy`.
 pub fn start_binding(
   engine : Engine,
   generate_id : TransactionIdSource,
   destination : @protocol.TransportAddress,
   policy : RetransmissionPolicy,
+  reliability? : TransportReliability = Unreliable,
 ) -> Result[(BindingHandle, Array[Effect]), StartBindingError] {
   let transaction_id = generate_id()
   let empty_attributes : Array[@protocol.AttributeFrame] = []
@@ -69,7 +74,7 @@ pub fn start_binding(
     policy,
     NoCredential,
     0,
-  )
+  ).with_transport_reliability(reliability)
   let effects = engine.handle(SendRequested(request))
   if effects.is_empty() {
     Err(DuplicateTransactionId)
@@ -82,11 +87,11 @@ pub fn start_binding(
 /// Decodes inbound bytes, correlates them to a pending transaction
 /// (`correlate`), and interprets the result as a Binding response. Any
 /// decode or correlation failure is silently dropped, per `correlate`'s
-/// contract — and so is a correlated response that fails `MESSAGE-INTEGRITY`
-/// verification
-/// when `transaction` carries a credential (`authenticated_binding.mbt`'s
-/// `verify_response_integrity`): a forged response must not be able to
-/// complete, fail, or otherwise disturb an authenticated transaction.
+/// contract. A correlated response that fails its integrity check
+/// (`verify_response_integrity`) can never complete the transaction: over
+/// an unreliable transport it is discarded (and a later timeout becomes
+/// `IntegrityViolation`); over a reliable one it ends the transaction with
+/// `IntegrityViolation`, as RFC 8489 §9.1.4/§9.2.5 require.
 /// Everything is decided on the message's processing view (RFC 8489 §9), so
 /// attributes appended after the integrity attribute have no effect, and
 /// `EmitSuccess`/`EmitIndication` carry that view. A message carrying a
@@ -114,8 +119,8 @@ fn Engine::handle_message_received(
     match correlate(self.transactions, message) {
       Err(_) => []
       Ok(transaction) =>
-        match verify_response_integrity(transaction, bytes) {
-          Rejected => []
+        match verify_response_integrity(transaction, message, bytes) {
+          Rejected => integrity_rejected(transaction)
           integrity if long_term_response_ignored(
               transaction, message, integrity,
             ) => []
@@ -137,6 +142,22 @@ fn Engine::handle_message_received(
                 )
             }
         }
+    }
+  }
+}
+
+///|
+/// A correlated response failed the credential's integrity check (RFC 8489
+/// §9.1.4, §9.2.5). Over a reliable transport the transaction ends at once
+/// with `IntegrityViolation`. Over an unreliable one the response is
+/// discarded as if never received and remembered, so the eventual timeout
+/// is reported as `IntegrityViolation` instead.
+fn integrity_rejected(transaction : Transaction) -> Array[Effect] {
+  match transaction.transport_reliability {
+    Reliable => fail_transaction(transaction, IntegrityViolation)
+    Unreliable => {
+      transaction.integrity_failure_seen = true
+      []
     }
   }
 }
@@ -184,7 +205,7 @@ fn handle_error_response(
   message : @protocol.Message,
   authenticated : Bool,
 ) -> Array[Effect] {
-  match maybe_retry_challenge(transaction, message) {
+  match maybe_retry_challenge(transaction, message, authenticated) {
     Some(effects) => effects
     None =>
       fail_transaction(
@@ -214,7 +235,9 @@ fn fail_transaction(
 /// reported as `TryAlternate`. A 300 reaching here unauthenticated (the
 /// transaction holds no key yet) fails the transaction as a plain
 /// `ServerError(300)` (§6.3.4). An unsigned 300 on a transaction that does
-/// hold a key never gets here: it is dropped as `Rejected`.
+/// hold a key never gets here: it is `Rejected` and handled by
+/// `integrity_rejected` (discarded over UDP, `IntegrityViolation` over
+/// TCP/TLS).
 fn extract_error_reason(
   message : @protocol.Message,
   authenticated : Bool,

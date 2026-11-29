@@ -48,6 +48,7 @@ fn Engine::handle_send_requested(
   )
   transaction.spare_transaction_ids = request.retry_transaction_ids.copy()
   transaction.stale_nonce_retry_limit = request.stale_nonce_retry_limit
+  transaction.transport_reliability = request.transport_reliability
   match self.transactions.insert(transaction) {
     DuplicateRejected => []
     Inserted => start_transmission(transaction)

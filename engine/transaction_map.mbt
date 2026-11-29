@@ -45,6 +45,14 @@ pub struct Transaction {
   /// (RFC 8489 §9.2.5 requires 438 to be retried).
   priv mut stale_nonce_retry_limit : Int
   priv mut stale_nonce_retries : Int
+  priv mut transport_reliability : TransportReliability
+  /// Whether the current attempt has discarded a response for failing its
+  /// integrity check (unreliable transports; RFC 8489 §9.1.4, §9.2.5).
+  priv mut integrity_failure_seen : Bool
+  /// Whether the current attempt received an unsigned 401 rejecting the
+  /// unchanged long-term credentials over an unreliable transport; reported
+  /// as `AuthenticationFailed` if the attempt then times out.
+  priv mut authentication_rejection_seen : Bool
   /// The `REALM` a long-term-credential challenge established, if any.
   /// `None` until the first challenge is answered; once set, it doubles as
   /// "a shared key now exists" — see
@@ -87,6 +95,9 @@ pub fn Transaction::new(
     challenge_retries: 0,
     stale_nonce_retry_limit: default_max_stale_nonce_retries,
     stale_nonce_retries: 0,
+    transport_reliability: Unreliable,
+    integrity_failure_seen: false,
+    authentication_rejection_seen: false,
     realm: None,
     password_algorithm: None,
   }

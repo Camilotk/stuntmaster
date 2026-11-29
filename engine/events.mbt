@@ -35,6 +35,18 @@ pub fn TimerId::generation(self : TimerId) -> Int {
 }
 
 ///|
+/// Whether a request travels over an unreliable (UDP, DTLS-over-UDP) or a
+/// reliable (TCP, TLS-over-TCP) transport. RFC 8489 §9.1.4/§9.2.5 handle a
+/// response that fails its integrity check differently: discarded until
+/// the transaction times out (unreliable) or ending the transaction at once
+/// (reliable). Retransmission timing is chosen separately through
+/// `RetransmissionPolicy`; pair `Reliable` with `reliable_transport_policy`.
+pub(all) enum TransportReliability {
+  Unreliable
+  Reliable
+} derive(Eq, @debug.Debug)
+
+///|
 /// Everything the engine needs to start tracking one outbound STUN
 /// transaction: who it is, where it is going, its already-encoded wire
 /// bytes, and the retransmission/authentication policy that governs it.
@@ -54,10 +66,12 @@ pub struct OutboundRequest {
   /// Transaction ids for challenge retries, drawn up front because the
   /// engine owns no randomness. RFC 8489 §5 requires a new id for every new
   /// request, so a retry is only possible while one is left.
-  retry_transaction_ids : Array[@protocol.TransactionId]
+  priv retry_transaction_ids : Array[@protocol.TransactionId]
   /// How many 438 (Stale Nonce) responses may be answered with a retry,
   /// separately from `challenge_retry_limit`, which counts 401 retries.
-  stale_nonce_retry_limit : Int
+  priv stale_nonce_retry_limit : Int
+  /// The transport the request is sent over (default `Unreliable`).
+  priv transport_reliability : TransportReliability
 } derive(Eq, @debug.Debug)
 
 ///|
@@ -85,7 +99,18 @@ pub fn OutboundRequest::new(
     challenge_retry_limit,
     retry_transaction_ids: [],
     stale_nonce_retry_limit: default_max_stale_nonce_retries,
+    transport_reliability: Unreliable,
   }
+}
+
+///|
+/// The same request marked as sent over `reliability`. See
+/// `TransportReliability`.
+pub fn OutboundRequest::with_transport_reliability(
+  self : OutboundRequest,
+  reliability : TransportReliability,
+) -> OutboundRequest {
+  OutboundRequest::{ ..self, transport_reliability: reliability }
 }
 
 ///|

@@ -22,8 +22,14 @@ pub(all) enum ProtocolErrorReason {
   /// 300 is never followed: on a transaction that holds no key yet (no
   /// credential, or long-term before its first challenge) it fails as
   /// `ServerError(300)`; on one that holds a key, an unsigned 300 is
-  /// silently dropped like any response whose integrity fails.
+  /// handled like any response whose integrity fails (see
+  /// `IntegrityViolation`).
   TryAlternate(AlternateServer)
+  /// Responses arrived but failed the credential's integrity check (RFC 8489
+  /// §9.1.4, §9.2.5). Over a reliable transport the first such response
+  /// ends the transaction; over an unreliable one they are discarded and
+  /// this replaces `EmitTimeout` when the transaction then runs out of time.
+  IntegrityViolation
 } derive(Eq, @debug.Debug)
 
 ///|

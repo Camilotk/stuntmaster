@@ -106,7 +106,22 @@ fn Engine::handle_timer_fired(
       } else if transaction.retransmit_count >=
         transaction.policy.max_retransmits {
         transaction.state = Failed
-        [EmitTimeout(transaction.transaction_id)]
+        // RFC 8489 §9.1.4/§9.2.5: "If all the responses received are
+        // discarded, then instead of signaling a timeout ... signal that
+        // the integrity protection was violated." Any accepted response
+        // completes, fails or restarts the attempt, so reaching the timeout
+        // with a discarded one on record means every response this attempt
+        // received was discarded. (Responses the §9.2.5 ignore rules drop
+        // count as never received, so they do not set the flag.)
+        if transaction.authentication_rejection_seen {
+          // An unsigned 401 rejected the credentials and nothing better
+          // arrived (see `maybe_retry_challenge`).
+          [EmitProtocolError(transaction.transaction_id, AuthenticationFailed)]
+        } else if transaction.integrity_failure_seen {
+          [EmitProtocolError(transaction.transaction_id, IntegrityViolation)]
+        } else {
+          [EmitTimeout(transaction.transaction_id)]
+        }
       } else {
         transaction.retransmit_count = transaction.retransmit_count + 1
         let interval = transaction.policy.wait_after(
