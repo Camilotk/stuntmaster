@@ -1,6 +1,6 @@
 #!/bin/sh
 
-# Dependency policy (DEPENDENCIES.md):
+# Dependency policy (see "Dependencies" in CLAUDE.md):
 #   1. Only official moonbitlang/* modules may be imported in moon.mod.
 #   2. moonbitlang/async is confined to cmd/main; moonbitlang/x to protocol.
 
