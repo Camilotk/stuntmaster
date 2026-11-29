@@ -169,3 +169,36 @@ test "unknown users and bad integrity are a 401 without credentials" {
   @test.assert_eq(error_code_of(rejected), 401U)
   assert_true(has_no_credentials(rejected))
 }
+
+///|
+test "an engine short-term client completes a binding against the server" {
+  let engine = @engine.Engine::new()
+  let (_, effects) = @engine.start_authenticated_binding(
+    engine,
+    @engine.sequential_transaction_id_source(0U),
+    client_ipv4(),
+    @engine.default_retransmission_policy,
+    @engine.ShortTermWithUsername("evtj:h6vY", rfc5769_password()),
+  ).unwrap()
+  let request = match effects[0] {
+    @engine.SendDatagram(bytes, _) => bytes
+    _ => fail("expected SendDatagram")
+  }
+  let response = respond_bytes(
+    @server.process_short_term_binding_request(
+      request[:],
+      client_ipv4(),
+      @server.ServerConfig::new(),
+      rfc5769_lookup,
+    ),
+  )
+  let outcome = engine.handle(@engine.MessageReceived(response))
+  match outcome[1] {
+    @engine.EmitSuccess(id, message) =>
+      @test.assert_eq(
+        @engine.extract_mapped_address(id, message),
+        Ok(client_ipv4()),
+      )
+    _ => fail("expected EmitSuccess")
+  }
+}

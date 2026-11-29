@@ -196,3 +196,41 @@ test "short-term credentials attach message integrity up front" {
     _ => fail("expected a SendDatagram effect")
   }
 }
+
+///|
+test "short-term with username sends USERNAME and both integrity attributes" {
+  let engine = @engine.Engine::new()
+  let (handle, effects) = @engine.start_authenticated_binding(
+    engine,
+    @engine.sequential_transaction_id_source(0U),
+    loopback_destination(),
+    @engine.default_retransmission_policy,
+    @engine.ShortTermWithUsername("evtj:h6vY", b"VOkJxbRl1RmTxUk/WvJxBt"),
+  ).unwrap()
+  let request = match effects[0] {
+    @engine.SendDatagram(bytes, _) => bytes
+    _ => fail("expected SendDatagram")
+  }
+  let message = @protocol.decode_message(request[:]).unwrap()
+  let types = message.attributes().map(fn(frame) { frame.attribute_type() })
+  @test.assert_eq(types, [
+    @protocol.attribute_username, @protocol.attribute_message_integrity, @protocol.attribute_message_integrity_sha256,
+  ])
+  let credential = @protocol.ShortTermCredential::new(
+    b"VOkJxbRl1RmTxUk/WvJxBt"[:],
+  )
+  @test.assert_eq(
+    credential.verify_message_integrity_sha256(request[:]),
+    Ok(()),
+  )
+  @test.assert_eq(credential.verify_message_integrity(request[:]), Ok(()))
+  // An unsigned success is dropped; a signed one completes.
+  let success = build_success_response(
+    handle.transaction_id(),
+    loopback_destination(),
+  )
+  @test.assert_eq(engine.handle(@engine.MessageReceived(success)), [])
+  let signed = credential.append_message_integrity_sha256(success[:]).unwrap()
+  let done = engine.handle(@engine.MessageReceived(signed))
+  assert_true(done[1] is @engine.EmitSuccess(_, _))
+}

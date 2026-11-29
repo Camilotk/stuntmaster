@@ -67,6 +67,7 @@ pub(all) enum CorrelationError {
 pub(all) enum CredentialConfig {
   NoCredential
   ShortTerm(Bytes)
+  ShortTermWithUsername(String, Bytes)
   LongTerm(String, String)
 } derive(Eq, @debug.Debug)
 

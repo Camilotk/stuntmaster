@@ -9,6 +9,11 @@ pub(all) enum CredentialConfig {
   /// up front, since the key (the password) needs no realm/nonce from a
   /// challenge round trip.
   ShortTerm(Bytes)
+  /// Short-term credential (username, password) as RFC 8489 §9.1.2 requires
+  /// it: the request carries USERNAME, MESSAGE-INTEGRITY and
+  /// MESSAGE-INTEGRITY-SHA256, so a server may verify either. Prefer this
+  /// over `ShortTerm`, which sends no USERNAME and only MESSAGE-INTEGRITY.
+  ShortTermWithUsername(String, Bytes)
   /// Long-term credential (username, password): the initial request is
   /// sent unauthenticated, and a `401`/`438` challenge is answered with a
   /// signed retry carrying the server's `REALM`/`NONCE`.
@@ -57,6 +62,11 @@ pub fn start_authenticated_binding(
   let signed = match credential {
     NoCredential => encoded
     LongTerm(_, _) => encoded
+    ShortTermWithUsername(username, password) =>
+      match sign_short_term_with_username(transaction_id, username, password) {
+        Ok(value) => value
+        Err(error) => return Err(error)
+      }
     ShortTerm(password) => {
       let short_term_credential = @protocol.ShortTermCredential::new(
         password[:],
@@ -103,7 +113,7 @@ fn verify_response_integrity(
 ) -> Bool {
   match transaction.credential {
     NoCredential => true
-    ShortTerm(password) => {
+    ShortTerm(password) | ShortTermWithUsername(_, password) => {
       let credential = @protocol.ShortTermCredential::new(password[:])
       match credential.verify_preferred_message_integrity(raw_bytes[:]) {
         Ok(_) => true
@@ -142,7 +152,7 @@ fn established_long_term_key(
 ) -> @protocol.LongTermCredentialKey? {
   let (username, password) = match transaction.credential {
     LongTerm(username, password) => (username, password)
-    NoCredential | ShortTerm(_) => return None
+    NoCredential | ShortTerm(_) | ShortTermWithUsername(_, _) => return None
   }
   match transaction.realm {
     None => None
@@ -218,7 +228,7 @@ fn maybe_retry_challenge(
 ) -> Array[Effect]? {
   let (username, password) = match transaction.credential {
     LongTerm(username, password) => (username, password)
-    NoCredential | ShortTerm(_) => return None
+    NoCredential | ShortTerm(_) | ShortTermWithUsername(_, _) => return None
   }
   let error_code = match find_error_code(message) {
     Some(value) => value
@@ -406,4 +416,38 @@ fn retry_with_challenge(
   transaction.password_algorithm = password_algorithm
   let cancel = transaction.cancel_current_timer()
   Ok(cancel.add(start_transmission(transaction)))
+}
+
+///|
+/// A Binding Request carrying USERNAME, then MESSAGE-INTEGRITY, then
+/// MESSAGE-INTEGRITY-SHA256 (the order `security_order.mbt` requires: no
+/// MESSAGE-INTEGRITY after -SHA256), per RFC 8489 §9.1.2.
+fn sign_short_term_with_username(
+  transaction_id : @protocol.TransactionId,
+  username : String,
+  password : Bytes,
+) -> Result[Bytes, AuthenticatedBindingError] {
+  let username_wire = match
+    @protocol.WireText::from_bytes(@utf8.encode(username)) {
+    Ok(value) => value
+    Err(_) => return Err(EncodeFailed(@protocol.AttributeValueTooLong))
+  }
+  let username_frame = match
+    @protocol.encode_text_attribute(Username(username_wire)) {
+    Ok(frame) => frame
+    Err(error) => return Err(EncodeFailed(error))
+  }
+  let encoded = match build_binding_request(transaction_id, [username_frame]) {
+    Ok(value) => value
+    Err(error) => return Err(EncodeFailed(error))
+  }
+  let credential = @protocol.ShortTermCredential::new(password[:])
+  let with_sha1 = match credential.append_message_integrity(encoded[:]) {
+    Ok(value) => value
+    Err(error) => return Err(AuthenticationSetupFailed(error))
+  }
+  match credential.append_message_integrity_sha256(with_sha1[:]) {
+    Ok(value) => Ok(value)
+    Err(error) => Err(AuthenticationSetupFailed(error))
+  }
 }
