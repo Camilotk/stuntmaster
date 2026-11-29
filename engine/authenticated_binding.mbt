@@ -98,49 +98,74 @@ pub fn start_authenticated_binding(
 }
 
 ///|
-/// Whether a correlated response may be treated as genuine given
-/// `transaction`'s credential. `NoCredential` has nothing to check and
-/// always passes. `ShortTerm` verifies every response from the start (the
-/// key is known immediately, no challenge round trip). `LongTerm` verifies
-/// once a key has been established (`transaction.realm` set by a prior
+/// The outcome of checking a correlated response against its transaction's
+/// credential. Decided in exactly one place (`verify_response_integrity`) so
+/// that "was this response authenticated?" cannot drift between callers.
+priv enum ResponseIntegrity {
+  /// Integrity was required and failed: drop the response.
+  Rejected
+  /// No key exists yet (no credential, or a long-term transaction before
+  /// its first challenge): accepted, but carries no authentication.
+  Unauthenticated
+  /// Integrity was required and verified.
+  Authenticated
+} derive(Eq)
+
+///|
+/// Checks a correlated response against `transaction`'s credential.
+/// `NoCredential` has nothing to check: `Unauthenticated`. Short-term
+/// credentials verify every response from the start (the key is known
+/// immediately): `Authenticated` or `Rejected`. `LongTerm` verifies once a
+/// key has been established (`transaction.realm` set by a prior
 /// `retry_with_challenge`); the very first `401`/`438`, before any key
-/// exists, is necessarily unauthenticated per RFC 8489 §9.2 and passes
-/// through unverified. A response that fails verification is silently
-/// dropped by the caller rather than failing the transaction — an attacker
+/// exists, is necessarily unauthenticated per RFC 8489 §9.2 and is
+/// `Unauthenticated`. A `Rejected` response is silently dropped by the
+/// caller rather than failing the transaction — an attacker
 /// who cannot forge a valid MESSAGE-INTEGRITY gets no leverage over an
 /// authenticated transaction's outcome (spoofed success, spoofed failure,
 /// or draining the challenge-retry budget).
 fn verify_response_integrity(
   transaction : Transaction,
   raw_bytes : Bytes,
-) -> Bool {
+) -> ResponseIntegrity {
   match transaction.credential {
-    NoCredential => true
+    NoCredential => Unauthenticated
     ShortTerm(password) | ShortTermWithUsername(_, password) => {
       let credential = @protocol.ShortTermCredential::new(password[:])
-      match credential.verify_preferred_message_integrity(raw_bytes[:]) {
-        Ok(_) => true
-        Err(_) => false
-      }
+      verified_or_rejected(
+        credential.verify_preferred_message_integrity(raw_bytes[:]) is Ok(_),
+      )
     }
     LongTerm(_, _) =>
       if transaction.realm is None {
-        true
+        // Before the first challenge is answered no key exists (§9.2).
+        Unauthenticated
       } else {
         // Once a key exists, failing to rebuild it must fail closed.
         match established_long_term_key(transaction) {
-          None => false
+          None => Rejected
           Some(key) =>
-            match transaction.password_algorithm {
-              // §9.2.5: after PASSWORD-ALGORITHMS, SHA-256 integrity only —
-              // a SHA-1-only response is a downgrade and is rejected.
-              Some(_) =>
-                key.verify_message_integrity_sha256(raw_bytes[:]) is Ok(_)
-              None =>
-                key.verify_preferred_message_integrity(raw_bytes[:]) is Ok(_)
-            }
+            verified_or_rejected(
+              match transaction.password_algorithm {
+                // §9.2.5: after PASSWORD-ALGORITHMS, SHA-256 integrity only —
+                // a SHA-1-only response is a downgrade and is rejected.
+                Some(_) =>
+                  key.verify_message_integrity_sha256(raw_bytes[:]) is Ok(_)
+                None =>
+                  key.verify_preferred_message_integrity(raw_bytes[:]) is Ok(_)
+              },
+            )
         }
       }
+  }
+}
+
+///|
+fn verified_or_rejected(verified : Bool) -> ResponseIntegrity {
+  if verified {
+    Authenticated
+  } else {
+    Rejected
   }
 }
 

@@ -15,9 +15,14 @@ pub(all) enum ProtocolErrorReason {
   /// not understand (RFC 8489 §6.3.3, §6.3.4), listed in first-occurrence
   /// order; the response is discarded and the transaction fails.
   UnknownComprehensionRequired(Array[UInt])
-  /// A well-formed `300 Try Alternate` (RFC 8489 §10): the server asks the
-  /// client to retry against another server. A 300 lacking a decodable
-  /// ALTERNATE-SERVER is reported as `MalformedResponse` instead.
+  /// An authenticated, well-formed `300 Try Alternate` (RFC 8489 §10,
+  /// §14.8): the server asks the client to retry against another server
+  /// with the same credentials and transport. An authenticated 300 lacking a
+  /// decodable ALTERNATE-SERVER is `MalformedResponse`. An unauthenticated
+  /// 300 is never followed: on a transaction that holds no key yet (no
+  /// credential, or long-term before its first challenge) it fails as
+  /// `ServerError(300)`; on one that holds a key, an unsigned 300 is
+  /// silently dropped like any response whose integrity fails.
   TryAlternate(AlternateServer)
 } derive(Eq, @debug.Debug)
 

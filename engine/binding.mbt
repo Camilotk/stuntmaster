@@ -113,20 +113,25 @@ fn Engine::handle_message_received(
     match correlate(self.transactions, message) {
       Err(_) => []
       Ok(transaction) =>
-        if !verify_response_integrity(transaction, bytes) {
-          []
-        } else {
-          match
-            message.unknown_comprehension_required(
-              @protocol.rfc8489_attribute_types[:],
-            ) {
-            [] => binding_response_effects(transaction, message)
-            unknown =>
-              fail_transaction(
-                transaction,
-                UnknownComprehensionRequired(unknown),
-              )
-          }
+        match verify_response_integrity(transaction, bytes) {
+          Rejected => []
+          integrity =>
+            match
+              message.unknown_comprehension_required(
+                @protocol.rfc8489_attribute_types[:],
+              ) {
+              [] =>
+                binding_response_effects(
+                  transaction,
+                  message,
+                  integrity == Authenticated,
+                )
+              unknown =>
+                fail_transaction(
+                  transaction,
+                  UnknownComprehensionRequired(unknown),
+                )
+            }
         }
     }
   }
@@ -144,9 +149,12 @@ fn fingerprint_acceptable(message : @protocol.Message, bytes : Bytes) -> Bool {
 }
 
 ///|
+/// `authenticated` is true when `verify_response_integrity` returned
+/// `Authenticated` for this response.
 fn binding_response_effects(
   transaction : Transaction,
   message : @protocol.Message,
+  authenticated : Bool,
 ) -> Array[Effect] {
   match message.header().message_class() {
     @protocol.SuccessResponse => {
@@ -154,7 +162,8 @@ fn binding_response_effects(
       transaction.state = Completed
       cancel.add([EmitSuccess(transaction.transaction_id, message)])
     }
-    @protocol.ErrorResponse => handle_error_response(transaction, message)
+    @protocol.ErrorResponse =>
+      handle_error_response(transaction, message, authenticated)
     _ => []
   }
 }
@@ -169,10 +178,15 @@ fn binding_response_effects(
 fn handle_error_response(
   transaction : Transaction,
   message : @protocol.Message,
+  authenticated : Bool,
 ) -> Array[Effect] {
   match maybe_retry_challenge(transaction, message) {
     Some(effects) => effects
-    None => fail_transaction(transaction, extract_error_reason(message))
+    None =>
+      fail_transaction(
+        transaction,
+        extract_error_reason(message, authenticated),
+      )
   }
 }
 
@@ -189,9 +203,21 @@ fn fail_transaction(
 }
 
 ///|
-fn extract_error_reason(message : @protocol.Message) -> ProtocolErrorReason {
+/// `authenticated` says whether `verify_response_integrity` returned
+/// `Authenticated`. RFC 8489 §14.8: a 300 "MUST be protected with the
+/// MESSAGE-INTEGRITY or MESSAGE-INTEGRITY-SHA256 attribute, and receivers
+/// MUST validate" it "before redirecting", so only an authenticated 300 is
+/// reported as `TryAlternate`. A 300 reaching here unauthenticated (the
+/// transaction holds no key yet) fails the transaction as a plain
+/// `ServerError(300)` (§6.3.4). An unsigned 300 on a transaction that does
+/// hold a key never gets here: it is dropped as `Rejected`.
+fn extract_error_reason(
+  message : @protocol.Message,
+  authenticated : Bool,
+) -> ProtocolErrorReason {
   match find_error_code(message) {
-    Some(error_code) if error_code.code() == @protocol.error_try_alternate =>
+    Some(error_code) if error_code.code() == @protocol.error_try_alternate &&
+      authenticated =>
       match extract_alternate_server(message) {
         Ok(alternate) => TryAlternate(alternate)
         Err(_) => MalformedResponse

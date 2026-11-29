@@ -90,7 +90,33 @@ test "extract_alternate_server rejects non-300 and incomplete responses" {
 }
 
 ///|
-test "the engine reports a well-formed 300 as TryAlternate" {
+fn signed_try_alternate(
+  id : @protocol.TransactionId,
+  sign : (Bytes) -> Bytes,
+) -> Bytes {
+  sign(
+    @protocol.encode_message(
+      try_alternate_response(id, [
+        @protocol.encode_alternate_server(alternate_ipv4()).unwrap(),
+      ]),
+    ).unwrap(),
+  )
+}
+
+///|
+fn sent_datagram(effects : Array[@engine.Effect]) -> Bytes raise {
+  for effect in effects {
+    if effect is @engine.SendDatagram(bytes, _) {
+      return bytes
+    }
+  }
+  fail("expected a SendDatagram effect")
+}
+
+///|
+test "an unauthenticated 300 fails the transaction without redirecting" {
+  // RFC 8489 §14.8: receivers MUST validate the integrity of a 300 before
+  // redirecting; with no credential there is nothing to validate.
   let engine = @engine.Engine::new()
   let (handle, _) = @engine.start_binding(
     engine,
@@ -99,19 +125,16 @@ test "the engine reports a well-formed 300 as TryAlternate" {
     @engine.default_retransmission_policy,
   ).unwrap()
   let id = handle.transaction_id()
-  let response = @protocol.encode_message(
-    try_alternate_response(id, [
-      @protocol.encode_alternate_server(alternate_ipv4()).unwrap(),
-    ]),
-  ).unwrap()
-  let effects = engine.handle(@engine.MessageReceived(response))
+  let effects = engine.handle(
+    @engine.MessageReceived(signed_try_alternate(id, fn(bytes) { bytes })),
+  )
   @test.assert_eq(effects.length(), 2)
   match effects[1] {
-    @engine.EmitProtocolError(transaction_id, @engine.TryAlternate(alternate)) => {
+    @engine.EmitProtocolError(transaction_id, @engine.ServerError(error_code)) => {
       @test.assert_eq(transaction_id, id)
-      @test.assert_eq(alternate.address(), alternate_ipv4())
+      @test.assert_eq(error_code.code(), 300U)
     }
-    _ => fail("expected TryAlternate")
+    _ => fail("expected ServerError(300)")
   }
   @test.assert_eq(
     engine.transactions().find(id).unwrap().state(),
@@ -120,16 +143,124 @@ test "the engine reports a well-formed 300 as TryAlternate" {
 }
 
 ///|
-test "the engine reports a 300 without ALTERNATE-SERVER as malformed" {
+test "a 300 signed with the short-term credential is reported as TryAlternate" {
   let engine = @engine.Engine::new()
-  let (handle, _) = @engine.start_binding(
+  let id = start_short_term_binding(engine)
+  let effects = engine.handle(
+    @engine.MessageReceived(signed_try_alternate(id, sign_short_term)),
+  )
+  @test.assert_eq(effects.length(), 2)
+  match effects[1] {
+    @engine.EmitProtocolError(transaction_id, @engine.TryAlternate(alternate)) => {
+      @test.assert_eq(transaction_id, id)
+      @test.assert_eq(alternate.address(), alternate_ipv4())
+    }
+    _ => fail("expected TryAlternate")
+  }
+}
+
+///|
+test "an unsigned 300 on a short-term transaction is dropped" {
+  let engine = @engine.Engine::new()
+  let id = start_short_term_binding(engine)
+  @test.assert_eq(
+    engine.handle(
+      @engine.MessageReceived(signed_try_alternate(id, fn(bytes) { bytes })),
+    ),
+    [],
+  )
+  @test.assert_eq(
+    engine.transactions().find(id).unwrap().state(),
+    @engine.Pending,
+  )
+}
+
+///|
+test "a long-term 300 before any challenge does not redirect" {
+  let engine = @engine.Engine::new()
+  let (handle, _) = @engine.start_authenticated_binding(
     engine,
     @engine.sequential_transaction_id_source(0U),
     loopback_destination(),
     @engine.default_retransmission_policy,
+    @engine.LongTerm("user", "pass"),
   ).unwrap()
   let id = handle.transaction_id()
-  let response = @protocol.encode_message(try_alternate_response(id, [])).unwrap()
+  let effects = engine.handle(
+    @engine.MessageReceived(signed_try_alternate(id, fn(bytes) { bytes })),
+  )
+  @test.assert_eq(effects.length(), 2)
+  match effects[1] {
+    @engine.EmitProtocolError(transaction_id, @engine.ServerError(error_code)) => {
+      @test.assert_eq(transaction_id, id)
+      @test.assert_eq(error_code.code(), 300U)
+    }
+    _ => fail("expected ServerError(300)")
+  }
+  @test.assert_eq(
+    engine.transactions().find(id).unwrap().state(),
+    @engine.Failed,
+  )
+}
+
+///|
+test "a long-term 300 signed after the challenge is reported as TryAlternate" {
+  let engine = @engine.Engine::new()
+  let (handle, _) = @engine.start_authenticated_binding(
+    engine,
+    @engine.sequential_transaction_id_source(0U),
+    loopback_destination(),
+    @engine.default_retransmission_policy,
+    @engine.LongTerm("user", "pass"),
+  ).unwrap()
+  let retry = sent_datagram(
+    engine.handle(
+      @engine.MessageReceived(
+        build_challenge_response(
+          handle.transaction_id(),
+          401U,
+          "example.org",
+          "nonce-1",
+        ),
+      ),
+    ),
+  )
+  // Answer on whatever transaction id the retry went out with.
+  let retry_id = @protocol.decode_message(retry[:])
+    .unwrap()
+    .header()
+    .transaction_id()
+  let key = @protocol.LongTermCredentialKey::from_credentials(
+    "user", "example.org", "pass",
+  )
+  let effects = engine.handle(
+    @engine.MessageReceived(
+      signed_try_alternate(retry_id, fn(bytes) {
+        key.append_message_integrity(bytes[:]).unwrap()
+      }),
+    ),
+  )
+  @test.assert_eq(effects.length(), 2)
+  match effects[1] {
+    @engine.EmitProtocolError(transaction_id, @engine.TryAlternate(alternate)) => {
+      @test.assert_eq(transaction_id, handle.transaction_id())
+      @test.assert_eq(alternate.address(), alternate_ipv4())
+    }
+    _ => fail("expected TryAlternate")
+  }
+  @test.assert_eq(
+    engine.transactions().find(handle.transaction_id()).unwrap().state(),
+    @engine.Failed,
+  )
+}
+
+///|
+test "an authenticated 300 without ALTERNATE-SERVER is malformed" {
+  let engine = @engine.Engine::new()
+  let id = start_short_term_binding(engine)
+  let response = sign_short_term(
+    @protocol.encode_message(try_alternate_response(id, [])).unwrap(),
+  )
   let effects = engine.handle(@engine.MessageReceived(response))
   @test.assert_eq(
     effects[1],

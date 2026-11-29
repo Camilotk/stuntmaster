@@ -33,10 +33,13 @@ pub(all) enum AlternateServerError {
 
 ///|
 /// Reads the redirect target out of a `300 Try Alternate` error response.
-/// The engine never follows a redirect itself (it holds no defaults and
-/// starts no transactions on its own); it reports a well-formed 300 as
-/// `ProtocolErrorReason::TryAlternate`, and the caller decides whether to
-/// start a new transaction toward `AlternateServer::address`.
+/// This is a parser only: RFC 8489 §14.8 requires the 300's integrity to be
+/// validated before redirecting, so apply it only to an authenticated
+/// response. The engine never follows a redirect itself (it holds no
+/// defaults and starts no transactions on its own); it reports an
+/// authenticated, well-formed 300 as `ProtocolErrorReason::TryAlternate`,
+/// and the caller decides whether to start a new transaction toward
+/// `AlternateServer::address`.
 pub fn extract_alternate_server(
   message : @protocol.Message,
 ) -> Result[AlternateServer, AlternateServerError] {
