@@ -1,0 +1,76 @@
+///|
+/// What a server should do with one inbound datagram, decided before any
+/// method-specific processing (RFC 8489 §6.3, §6.3.1, §6.3.2).
+pub(all) enum Inbound {
+  /// A request for a supported method with no unknown
+  /// comprehension-required attributes; carries the decoded message.
+  ProcessRequest(@protocol.Message)
+  /// An indication for a supported method that passed every check. It is
+  /// never answered.
+  ProcessIndication(@protocol.Message)
+  /// A request carrying comprehension-required attributes the server does
+  /// not understand: answer 420 with these types in UNKNOWN-ATTRIBUTES
+  /// (§6.3.1), in first-occurrence order.
+  RejectUnknownAttributes(@protocol.Message, Array[UInt])
+  /// Silently discard: nothing is sent back.
+  Ignore(IgnoreReason)
+} derive(Eq, @debug.Debug)
+
+///|
+pub(all) enum IgnoreReason {
+  /// Not a well-formed STUN message (§6.3).
+  Undecodable(@protocol.DecodeError)
+  /// A success or error response; a server keeps no client transactions.
+  UnexpectedResponse
+  /// The method is not one the server supports (§6.3 discards these
+  /// silently — no error code is defined for an unknown method).
+  UnsupportedMethod(@protocol.Method)
+  /// A FINGERPRINT is present but does not verify (§6.3, §7).
+  BadFingerprint
+  /// An indication with unknown comprehension-required attributes
+  /// (§6.3.2: discarded and processing ceases).
+  UnknownAttributesInIndication(Array[UInt])
+} derive(Eq, @debug.Debug)
+
+///|
+/// Methods this server processes. Only Binding is defined by RFC 8489.
+pub let supported_methods : ReadOnlyArray[@protocol.Method] = ReadOnlyArray::from_array([
+    @protocol.Binding,
+  ],
+)
+
+///|
+/// Classifies `datagram` per RFC 8489 §6.3: undecodable messages, responses,
+/// unsupported methods and bad FINGERPRINTs are discarded; a request with
+/// unknown comprehension-required attributes must be answered with 420; an
+/// indication with them is discarded. Every RFC 8489 attribute type counts
+/// as understood. FINGERPRINT is checked only when present — a server may
+/// use it but must not require it (§12).
+pub fn classify_inbound(datagram : BytesView) -> Inbound {
+  let message = match @protocol.decode_message(datagram) {
+    Ok(value) => value
+    Err(error) => return Ignore(Undecodable(error))
+  }
+  let header = message.header()
+  match header.message_class() {
+    @protocol.SuccessResponse | @protocol.ErrorResponse =>
+      return Ignore(UnexpectedResponse)
+    _ => ()
+  }
+  if !supported_methods.contains(header.stun_method()) {
+    return Ignore(UnsupportedMethod(header.stun_method()))
+  }
+  if message.find_attribute(@protocol.attribute_fingerprint) is Some(_) &&
+    @protocol.verify_fingerprint(datagram) is Err(_) {
+    return Ignore(BadFingerprint)
+  }
+  let unknown = message.unknown_comprehension_required(
+    @protocol.rfc8489_attribute_types[:],
+  )
+  match (header.message_class(), unknown) {
+    (@protocol.Request, []) => ProcessRequest(message)
+    (@protocol.Request, _) => RejectUnknownAttributes(message, unknown)
+    (_, []) => ProcessIndication(message)
+    (_, _) => Ignore(UnknownAttributesInIndication(unknown))
+  }
+}

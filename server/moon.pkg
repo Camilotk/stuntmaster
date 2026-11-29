@@ -1,0 +1,8 @@
+import {
+  "moonbitlang/core/debug",
+  "Camilotk/stuntmaster/protocol",
+}
+
+import {
+  "moonbitlang/core/test",
+} for "test"

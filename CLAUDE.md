@@ -8,6 +8,7 @@ stuntmaster is a production-grade RFC 8489 STUN stack for MoonBit, proven agains
 
 - `protocol` — pure RFC 8489 wire model: header/message/attribute codecs, addresses, authentication, message integrity, fingerprint. No I/O.
 - `engine` — protocol-independent STUN transaction engine (event/effect state machine: transaction tracking, correlation, retransmission, Binding flow). No I/O, no clock, no randomness.
+- `server` — pure RFC 8489 server-side request processing (inbound classification, Binding responses). Same no-I/O/no-clock/no-randomness rule as `engine`; imports `protocol` only.
 - `utils/crypto/crc-32` — vendored IEEE CRC-32 used by FINGERPRINT, to avoid a third-party supply-chain dependency.
 - `cmd/main` — reserved for a future CLI entry point; currently empty.
 
