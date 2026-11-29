@@ -36,6 +36,14 @@ pub(all) enum CredentialConfig {
 pub let default_max_challenge_retries : Int = 1
 
 ///|
+/// How many `438 (Stale Nonce)` responses a long-term-credential
+/// transaction answers with a retry. RFC 8489 §9.2.5 says the client "MUST
+/// retry" on 438, so this budget is separate from the 401 one: a 401 → retry
+/// → 438 sequence must be retried, not failed. Bounded so a server that
+/// keeps declaring every nonce stale cannot loop the client forever.
+pub let default_max_stale_nonce_retries : Int = 2
+
+///|
 pub(all) enum AuthenticatedBindingError {
   EncodeFailed(@protocol.EncodeError)
   AuthenticationSetupFailed(@protocol.AuthenticationError)
@@ -49,7 +57,8 @@ pub(all) enum AuthenticatedBindingError {
 /// request is sent bare, expecting a challenge (`Engine::handle_message_received`
 /// -> `maybe_retry_challenge` handles the retry when it arrives).
 ///
-/// For `LongTerm`, `generate_id` is called `1 + default_max_challenge_retries`
+/// For `LongTerm`, `generate_id` is called
+/// `1 + default_max_challenge_retries + default_max_stale_nonce_retries`
 /// times: once for the request and once per possible retry, because every
 /// retry needs a fresh transaction id (RFC 8489 §5) and the engine draws no
 /// randomness itself. `DuplicateTransactionId` is returned if any of those
@@ -92,7 +101,10 @@ pub fn start_authenticated_binding(
   // are ever challenged.
   let retry_ids : Array[@protocol.TransactionId] = match credential {
     LongTerm(_, _) =>
-      Array::makei(default_max_challenge_retries, fn(_) { generate_id() })
+      Array::makei(
+        default_max_challenge_retries + default_max_stale_nonce_retries,
+        fn(_) { generate_id() },
+      )
     NoCredential | ShortTerm(_) | ShortTermWithUsername(_, _) => []
   }
   let request = OutboundRequest::new(
@@ -281,10 +293,36 @@ fn maybe_retry_challenge(
     error_code.code() != @protocol.error_stale_nonce {
     return None
   }
-  // The retry budget is spent when the limit is reached *or* no spare
-  // transaction id is left: RFC 8489 §5 forbids reusing the current one, so
-  // without a spare the challenge cannot be answered either way.
-  if transaction.challenge_retries >= transaction.challenge_retry_limit ||
+  let stale_nonce = error_code.code() == @protocol.error_stale_nonce
+  // RFC 8489 §9.2.5: a 401 "MUST NOT" be retried "if it is not changing the
+  // USERNAME, USERHASH, REALM, or its associated password from the previous
+  // attempt". Username and password are fixed for the transaction, so the
+  // only possible changes are the REALM and the password algorithm (which
+  // changes the derived key). With both unchanged the credentials were
+  // rejected. A 438 MUST be retried (bounded by its own budget).
+  let credentials_unchanged = !stale_nonce &&
+    (match
+      (transaction.realm, find_text_value(message, @protocol.attribute_realm)) {
+      (Some(previous), Some(offered)) =>
+        previous == offered &&
+        (match challenge_negotiation(message) {
+          Ok(Some((_, chosen))) =>
+            transaction.password_algorithm == Some(chosen)
+          Ok(None) => transaction.password_algorithm is None
+          // A challenge that cannot be negotiated is refused further down.
+          Err(_) => false
+        })
+      _ => false
+    })
+  let budget_spent = if stale_nonce {
+    transaction.stale_nonce_retries >= transaction.stale_nonce_retry_limit
+  } else {
+    transaction.challenge_retries >= transaction.challenge_retry_limit
+  }
+  // Running out of spare transaction ids also spends the budget: RFC 8489
+  // §5 forbids reusing the current one.
+  if credentials_unchanged ||
+    budget_spent ||
     transaction.next_spare_transaction_id() is None {
     let cancel = transaction.cancel_current_timer()
     transaction.state = Failed
@@ -296,7 +334,15 @@ fn maybe_retry_challenge(
   }
   match retry_with_challenge(transaction, message, username, password) {
     Err(_) => None
-    Ok(effects) => Some(effects)
+    Ok(effects) => {
+      // Each budget counts only its own retries.
+      if stale_nonce {
+        transaction.stale_nonce_retries = transaction.stale_nonce_retries + 1
+      } else {
+        transaction.challenge_retries = transaction.challenge_retries + 1
+      }
+      Some(effects)
+    }
   }
 }
 
@@ -357,6 +403,40 @@ fn build_challenge_attributes(
 }
 
 ///|
+/// The password algorithm a 401/438 challenge selects (RFC 8489 §9.2.5):
+/// `Ok(None)` for the legacy MD5 mode (no PASSWORD-ALGORITHMS offered),
+/// `Ok(Some((offered, chosen)))` with the first supported entry, and `Err`
+/// when the challenge must not be retried — the nonce cookie advertises
+/// password algorithms but none are listed, the list does not decode, or no
+/// offered algorithm is supported.
+fn challenge_negotiation(
+  message : @protocol.Message,
+) -> Result[(@protocol.PasswordAlgorithms, @protocol.PasswordAlgorithm)?, Unit] {
+  let features = match find_text_value(message, @protocol.attribute_nonce) {
+    Some(nonce) => @protocol.parse_nonce_cookie(nonce)
+    None => None
+  }
+  let offered = match
+    message.find_attribute(@protocol.attribute_password_algorithms) {
+    None => None
+    Some(frame) =>
+      match @protocol.decode_password_algorithms(frame) {
+        Ok(value) => Some(value)
+        Err(_) => return Err(())
+      }
+  }
+  match (features, offered) {
+    (Some(advertised), None) if advertised.password_algorithms() => Err(())
+    (_, Some(list)) =>
+      match first_supported_algorithm(list) {
+        Some(chosen) => Ok(Some((list, chosen)))
+        None => Err(())
+      }
+    _ => Ok(None)
+  }
+}
+
+///|
 /// Rebuilds and resends `transaction`'s request answering the challenge in
 /// `message` (RFC 8489 §9.2.5) under a fresh wire transaction id — the next
 /// spare id — while keeping the same record and logical id (see
@@ -398,24 +478,9 @@ fn retry_with_challenge(
     Err(_) => return Err(())
   }
   let features = @protocol.parse_nonce_cookie(nonce_wire)
-  let offered = match
-    message.find_attribute(@protocol.attribute_password_algorithms) {
-    None => None
-    Some(frame) =>
-      match @protocol.decode_password_algorithms(frame) {
-        Ok(value) => Some(value)
-        Err(_) => return Err(())
-      }
-  }
-  let negotiated = match (features, offered) {
-    (Some(advertised), None) if advertised.password_algorithms() =>
-      return Err(())
-    (_, Some(list)) =>
-      match first_supported_algorithm(list) {
-        Some(chosen) => Some((list, chosen))
-        None => return Err(())
-      }
-    _ => None
+  let negotiated = match challenge_negotiation(message) {
+    Ok(value) => value
+    Err(_) => return Err(())
   }
   let password_algorithm = match negotiated {
     Some((_, chosen)) => Some(chosen)
@@ -467,7 +532,6 @@ fn retry_with_challenge(
   transaction.rotate_wire_transaction_id()
   transaction.request = signed
   transaction.retransmit_count = 0
-  transaction.challenge_retries = transaction.challenge_retries + 1
   transaction.realm = Some(realm_wire)
   transaction.password_algorithm = password_algorithm
   let cancel = transaction.cancel_current_timer()

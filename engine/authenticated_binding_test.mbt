@@ -126,54 +126,6 @@ test "an unsigned response is dropped for a short-term-credentialed transaction"
 }
 
 ///|
-/// A repeated stale-nonce challenge must terminate with a hard
-/// authentication-failure effect instead of retrying forever.
-test "a repeated stale-nonce challenge terminates with an authentication error" {
-  let engine = @engine.Engine::new()
-  let generate_id = @engine.sequential_transaction_id_source(0U)
-  let credential = @engine.LongTerm("user", "pass")
-  let (handle, _) = @engine.start_authenticated_binding(
-    engine,
-    generate_id,
-    loopback_destination(),
-    @engine.default_retransmission_policy,
-    credential,
-  ).unwrap()
-  let first_challenge = build_challenge_response(
-    handle.transaction_id(),
-    401U,
-    "example.org",
-    "nonce-1",
-  )
-  let first_effects = engine.handle(@engine.MessageReceived(first_challenge))
-  @test.assert_eq(first_effects.length(), 3)
-  let key = @protocol.LongTermCredentialKey::from_credentials(
-    "user", "example.org", "pass",
-  )
-  let second_challenge = build_signed_challenge_response(
-    sent_transaction_id(first_effects),
-    438U,
-    "example.org",
-    "nonce-2",
-    key,
-  )
-  let second_effects = engine.handle(@engine.MessageReceived(second_challenge))
-  @test.assert_eq(second_effects.length(), 2)
-  assert_true(second_effects[0] is @engine.CancelTimer(_))
-  @test.assert_eq(
-    second_effects[1],
-    @engine.EmitProtocolError(
-      handle.transaction_id(),
-      @engine.AuthenticationFailed,
-    ),
-  )
-  @test.assert_eq(
-    engine.transactions().find(handle.transaction_id()).unwrap().state(),
-    @engine.Failed,
-  )
-}
-
-///|
 test "short-term credentials attach message integrity up front" {
   let engine = @engine.Engine::new()
   let generate_id = @engine.sequential_transaction_id_source(0U)

@@ -55,6 +55,9 @@ pub struct OutboundRequest {
   /// engine owns no randomness. RFC 8489 §5 requires a new id for every new
   /// request, so a retry is only possible while one is left.
   retry_transaction_ids : Array[@protocol.TransactionId]
+  /// How many 438 (Stale Nonce) responses may be answered with a retry,
+  /// separately from `challenge_retry_limit`, which counts 401 retries.
+  stale_nonce_retry_limit : Int
 } derive(Eq, @debug.Debug)
 
 ///|
@@ -81,7 +84,24 @@ pub fn OutboundRequest::new(
     credential,
     challenge_retry_limit,
     retry_transaction_ids: [],
+    stale_nonce_retry_limit: default_max_stale_nonce_retries,
   }
+}
+
+///|
+/// The same request with `limit` 438 (Stale Nonce) retries allowed instead
+/// of `default_max_stale_nonce_retries`.
+///
+/// 401 and 438 retries draw from one pool of spare ids
+/// (`with_retry_transaction_ids`), consumed in arrival order. To honour both
+/// budgets fully, provide `challenge_retry_limit + stale_nonce_retry_limit`
+/// spares; with fewer, whichever retry finds the pool empty ends the
+/// transaction with `AuthenticationFailed`.
+pub fn OutboundRequest::with_stale_nonce_retry_limit(
+  self : OutboundRequest,
+  limit : Int,
+) -> OutboundRequest {
+  OutboundRequest::{ ..self, stale_nonce_retry_limit: limit }
 }
 
 ///|

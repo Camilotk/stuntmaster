@@ -41,6 +41,10 @@ pub struct Transaction {
   credential : CredentialConfig
   challenge_retry_limit : Int
   mut challenge_retries : Int
+  /// 438 retries allowed and used; separate from the 401 budget above
+  /// (RFC 8489 §9.2.5 requires 438 to be retried).
+  priv mut stale_nonce_retry_limit : Int
+  priv mut stale_nonce_retries : Int
   /// The `REALM` a long-term-credential challenge established, if any.
   /// `None` until the first challenge is answered; once set, it doubles as
   /// "a shared key now exists" — see
@@ -81,6 +85,8 @@ pub fn Transaction::new(
     credential,
     challenge_retry_limit,
     challenge_retries: 0,
+    stale_nonce_retry_limit: default_max_stale_nonce_retries,
+    stale_nonce_retries: 0,
     realm: None,
     password_algorithm: None,
   }

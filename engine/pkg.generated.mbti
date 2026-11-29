@@ -11,6 +11,8 @@ pub fn correlate(TransactionMap, @protocol.Message) -> Result[Transaction, Corre
 
 pub let default_max_challenge_retries : Int
 
+pub let default_max_stale_nonce_retries : Int
+
 pub let default_retransmission_policy : RetransmissionPolicy
 
 pub fn extract_alternate_server(@protocol.Message) -> Result[AlternateServer, AlternateServerError]
@@ -115,9 +117,11 @@ pub struct OutboundRequest {
   credential : CredentialConfig
   challenge_retry_limit : Int
   retry_transaction_ids : Array[@protocol.TransactionId]
+  stale_nonce_retry_limit : Int
 } derive(Eq, @debug.Debug)
 pub fn OutboundRequest::new(@protocol.TransactionId, @protocol.Method, @protocol.TransportAddress, Bytes, RetransmissionPolicy, CredentialConfig, Int) -> Self
 pub fn OutboundRequest::with_retry_transaction_ids(Self, ArrayView[@protocol.TransactionId]) -> Self
+pub fn OutboundRequest::with_stale_nonce_retry_limit(Self, Int) -> Self
 
 pub(all) enum ProtocolErrorReason {
   ServerError(@protocol.ErrorCode)
