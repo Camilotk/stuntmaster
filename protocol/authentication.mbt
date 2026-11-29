@@ -11,6 +11,7 @@ pub(all) enum AuthenticationError {
   MissingMessageIntegrity
   InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
   UnsupportedPasswordAlgorithm(UInt)
+  CredentialPreparationFailed(PrecisError)
 } derive(Eq, @debug.Debug)
 
 ///|
@@ -141,6 +142,33 @@ pub fn LongTermCredentialKey::from_credentials_with_algorithm(
   } else {
     Err(UnsupportedPasswordAlgorithm(algorithm.algorithm()))
   }
+}
+
+///|
+/// Like `from_credentials_with_algorithm` (MD5 when `algorithm` is omitted),
+/// but first prepares `username`, `realm` and `password` with
+/// `prepare_opaque_string` (RFC 8489 §9.2.2, §14.3). Input outside that
+/// function's fail-closed subset is refused with
+/// `CredentialPreparationFailed` rather than hashed unprepared.
+pub fn LongTermCredentialKey::from_raw_credentials(
+  username : StringView,
+  realm : StringView,
+  password : StringView,
+  algorithm? : PasswordAlgorithm = PasswordAlgorithm::md5(),
+) -> Result[LongTermCredentialKey, AuthenticationError] {
+  let prepared : Array[String] = []
+  for field in [username, realm, password] {
+    match prepare_opaque_string(field) {
+      Ok(value) => prepared.push(value)
+      Err(error) => return Err(CredentialPreparationFailed(error))
+    }
+  }
+  LongTermCredentialKey::from_credentials_with_algorithm(
+    prepared[0],
+    prepared[1],
+    prepared[2],
+    algorithm,
+  )
 }
 
 ///|

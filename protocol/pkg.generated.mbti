@@ -164,6 +164,8 @@ pub let password_algorithm_md5 : UInt
 
 pub let password_algorithm_sha256 : UInt
 
+pub fn prepare_opaque_string(StringView) -> Result[String, PrecisError]
+
 pub let rfc8489_attribute_types : ReadOnlyArray[UInt]
 
 pub fn srv_query_name(StringView, DiscoveryTransport) -> String
@@ -231,6 +233,7 @@ pub(all) enum AuthenticationError {
   MissingMessageIntegrity
   InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
   UnsupportedPasswordAlgorithm(UInt)
+  CredentialPreparationFailed(PrecisError)
 } derive(Eq, @debug.Debug)
 
 pub(all) enum BindingBuildError {
@@ -328,6 +331,7 @@ pub fn LongTermCredentialKey::append_message_integrity_sha256(Self, BytesView) -
 pub fn LongTermCredentialKey::bytes(Self) -> BytesView
 pub fn LongTermCredentialKey::from_credentials(StringView, StringView, StringView) -> Self
 pub fn LongTermCredentialKey::from_credentials_with_algorithm(StringView, StringView, StringView, PasswordAlgorithm) -> Result[Self, AuthenticationError]
+pub fn LongTermCredentialKey::from_raw_credentials(StringView, StringView, StringView, algorithm? : PasswordAlgorithm) -> Result[Self, AuthenticationError]
 pub fn LongTermCredentialKey::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
 pub fn LongTermCredentialKey::verify_message_integrity_sha256(Self, BytesView) -> Result[Unit, AuthenticationError]
 pub fn LongTermCredentialKey::verify_preferred_message_integrity(Self, BytesView) -> Result[VerifiedMessageIntegrity, AuthenticationError]
@@ -396,6 +400,12 @@ pub struct Port {
 } derive(Eq, @debug.Debug)
 pub fn Port::new(UInt) -> Result[Self, AddressError]
 pub fn Port::value(Self) -> UInt
+
+pub(all) enum PrecisError {
+  EmptyString
+  DisallowedCodePoint(Char)
+  UnsupportedCodePoint(Char)
+} derive(Eq, @debug.Debug)
 
 pub struct ProtocolPackage {
 }

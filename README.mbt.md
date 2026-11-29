@@ -64,8 +64,12 @@ upcoming UDP/TCP/TLS transports build on.
   source, sourcing OS-grade secure randomness from `/dev/urandom` and
   failing loudly rather than degrading if that source is ever exhausted.
 
-Real sockets/DNS and PRECIS (OpaqueString/SASLprep) processing are outside
-this release: callers pass already-prepared usernames, realms, and passwords.
+Real sockets/DNS and full PRECIS processing are outside this release.
+`prepare_opaque_string` (and `LongTermCredentialKey::from_raw_credentials`)
+implement a fail-closed OpaqueString subset — ASCII, Latin-1, precomposed
+kana, space mapping — and refuse anything else with `UnsupportedCodePoint`;
+callers needing other scripts must prepare credentials themselves. Legacy
+SASLprep is not provided.
 
 ## Installation
 
