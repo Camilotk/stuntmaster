@@ -144,6 +144,8 @@ pub let magic_cookie : UInt
 
 pub let max_alternate_domain_length : Int
 
+pub fn next_stream_message_length(BytesView) -> StreamFrame
+
 pub let nonce_cookie_length : Int
 
 pub let nonce_cookie_prefix : String
@@ -415,6 +417,12 @@ pub fn ShortTermCredential::verify(Self, BytesView, BytesView) -> Result[Unit, A
 pub fn ShortTermCredential::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
 pub fn ShortTermCredential::verify_message_integrity_sha256(Self, BytesView) -> Result[Unit, AuthenticationError]
 pub fn ShortTermCredential::verify_preferred_message_integrity(Self, BytesView) -> Result[VerifiedMessageIntegrity, AuthenticationError]
+
+pub(all) enum StreamFrame {
+  NeedMore(Int)
+  Complete(Int)
+  Invalid(DecodeError)
+} derive(Eq, @debug.Debug)
 
 pub(all) enum TextAttribute {
   Username(WireText)
