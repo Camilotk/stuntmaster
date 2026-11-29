@@ -13,6 +13,8 @@ pub let default_max_challenge_retries : Int
 
 pub let default_retransmission_policy : RetransmissionPolicy
 
+pub fn extract_alternate_server(@protocol.Message) -> Result[AlternateServer, AlternateServerError]
+
 pub fn extract_mapped_address(@protocol.TransactionId, @protocol.Message) -> Result[@protocol.TransportAddress, MappedAddressError]
 
 pub let reliable_transport_policy : RetransmissionPolicy
@@ -28,6 +30,20 @@ pub fn start_transmission(Transaction) -> Array[Effect]
 // Errors
 
 // Types and methods
+pub struct AlternateServer {
+  address : @protocol.TransportAddress
+  domain : @protocol.AlternateDomain?
+} derive(Eq, @debug.Debug)
+pub fn AlternateServer::address(Self) -> @protocol.TransportAddress
+pub fn AlternateServer::domain(Self) -> @protocol.AlternateDomain?
+
+pub(all) enum AlternateServerError {
+  NotTryAlternate
+  MissingAlternateServer
+  AlternateServerDecodeFailed(@protocol.AddressError)
+  AlternateDomainDecodeFailed(@protocol.AttributeValueError)
+} derive(Eq, @debug.Debug)
+
 pub(all) enum AuthenticatedBindingError {
   EncodeFailed(@protocol.EncodeError)
   AuthenticationSetupFailed(@protocol.AuthenticationError)
@@ -103,6 +119,7 @@ pub(all) enum ProtocolErrorReason {
   TransportFailure
   AuthenticationFailed
   UnknownComprehensionRequired(Array[UInt])
+  TryAlternate(AlternateServer)
 } derive(Eq, @debug.Debug)
 
 pub struct RetransmissionPolicy {

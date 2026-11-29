@@ -181,6 +181,11 @@ fn fail_transaction(
 ///|
 fn extract_error_reason(message : @protocol.Message) -> ProtocolErrorReason {
   match find_error_code(message) {
+    Some(error_code) if error_code.code() == @protocol.error_try_alternate =>
+      match extract_alternate_server(message) {
+        Ok(alternate) => TryAlternate(alternate)
+        Err(_) => MalformedResponse
+      }
     Some(error_code) => ServerError(error_code)
     None => MalformedResponse
   }

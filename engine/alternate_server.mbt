@@ -1,0 +1,69 @@
+///|
+/// Where a `300 Try Alternate` response redirects the client (RFC 8489 §10):
+/// the ALTERNATE-SERVER address plus, for (D)TLS, the ALTERNATE-DOMAIN the
+/// client must authenticate the alternate server's certificate against.
+pub struct AlternateServer {
+  address : @protocol.TransportAddress
+  domain : @protocol.AlternateDomain?
+} derive(Eq, @debug.Debug)
+
+///|
+pub fn AlternateServer::address(
+  self : AlternateServer,
+) -> @protocol.TransportAddress {
+  self.address
+}
+
+///|
+pub fn AlternateServer::domain(
+  self : AlternateServer,
+) -> @protocol.AlternateDomain? {
+  self.domain
+}
+
+///|
+pub(all) enum AlternateServerError {
+  /// The message is not an error response with code 300.
+  NotTryAlternate
+  /// A 300 response without ALTERNATE-SERVER.
+  MissingAlternateServer
+  AlternateServerDecodeFailed(@protocol.AddressError)
+  AlternateDomainDecodeFailed(@protocol.AttributeValueError)
+} derive(Eq, @debug.Debug)
+
+///|
+/// Reads the redirect target out of a `300 Try Alternate` error response.
+/// The engine never follows a redirect itself (it holds no defaults and
+/// starts no transactions on its own); it reports a well-formed 300 as
+/// `ProtocolErrorReason::TryAlternate`, and the caller decides whether to
+/// start a new transaction toward `AlternateServer::address`.
+pub fn extract_alternate_server(
+  message : @protocol.Message,
+) -> Result[AlternateServer, AlternateServerError] {
+  if message.header().message_class() != @protocol.ErrorResponse {
+    return Err(NotTryAlternate)
+  }
+  match find_error_code(message) {
+    Some(error_code) if error_code.code() == @protocol.error_try_alternate => ()
+    _ => return Err(NotTryAlternate)
+  }
+  let address = match
+    message.find_attribute(@protocol.attribute_alternate_server) {
+    None => return Err(MissingAlternateServer)
+    Some(frame) =>
+      match @protocol.decode_alternate_server(frame) {
+        Ok(value) => value
+        Err(error) => return Err(AlternateServerDecodeFailed(error))
+      }
+  }
+  let domain = match
+    message.find_attribute(@protocol.attribute_alternate_domain) {
+    None => None
+    Some(frame) =>
+      match @protocol.decode_alternate_domain(frame) {
+        Ok(value) => Some(value)
+        Err(error) => return Err(AlternateDomainDecodeFailed(error))
+      }
+  }
+  Ok(AlternateServer::{ address, domain })
+}

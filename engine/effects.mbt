@@ -15,6 +15,10 @@ pub(all) enum ProtocolErrorReason {
   /// not understand (RFC 8489 §7.3.3, §7.3.4), listed in first-occurrence
   /// order; the response is discarded and the transaction fails.
   UnknownComprehensionRequired(Array[UInt])
+  /// A well-formed `300 Try Alternate` (RFC 8489 §10): the server asks the
+  /// client to retry against another server. A 300 lacking a decodable
+  /// ALTERNATE-SERVER is reported as `MalformedResponse` instead.
+  TryAlternate(AlternateServer)
 } derive(Eq, @debug.Debug)
 
 ///|
