@@ -1,18 +1,4 @@
 ///|
-/// Handle returned by `start_binding`/`start_authenticated_binding`,
-/// letting a caller identify which transaction a later `Effect` refers to.
-pub struct BindingHandle {
-  transaction_id : @protocol.TransactionId
-} derive(Eq, @debug.Debug)
-
-///|
-pub fn BindingHandle::transaction_id(
-  self : BindingHandle,
-) -> @protocol.TransactionId {
-  self.transaction_id
-}
-
-///|
 pub(all) enum StartBindingError {
   EncodeFailed(@protocol.EncodeError)
   /// `generate_id` produced a `TransactionId` already tracked by `engine`
@@ -22,26 +8,6 @@ pub(all) enum StartBindingError {
   /// out.
   DuplicateTransactionId
 } derive(Eq, @debug.Debug)
-
-///|
-/// Builds and encodes a plain Binding Request carrying `attributes`. Shared
-/// by every place that constructs one on the wire: the initial request in
-/// `start_binding`/`start_authenticated_binding`, and the signed retry in
-/// `authenticated_binding.mbt::retry_with_challenge`.
-fn build_binding_request(
-  transaction_id : @protocol.TransactionId,
-  attributes : ArrayView[@protocol.AttributeFrame],
-) -> Result[Bytes, @protocol.EncodeError] {
-  let message = match
-    @protocol.build_binding_request(transaction_id, attributes) {
-    Ok(value) => value
-    // The request builder only ever fails on encode limits; it has no
-    // address to fail on.
-    Err(@protocol.EncodeFailed(error)) => return Err(error)
-    Err(@protocol.AddressFailed(_)) => return Err(@protocol.MessageTooLarge)
-  }
-  @protocol.encode_message(message)
-}
 
 ///|
 /// Starts an unauthenticated STUN Binding transaction: allocates a fresh
@@ -59,27 +25,23 @@ pub fn start_binding(
   policy : RetransmissionPolicy,
   reliability? : TransportReliability = Unreliable,
 ) -> Result[(BindingHandle, Array[Effect]), StartBindingError] {
-  let transaction_id = generate_id()
-  let empty_attributes : Array[@protocol.AttributeFrame] = []
-  let encoded = match
-    build_binding_request(transaction_id, empty_attributes[:]) {
-    Ok(value) => value
-    Err(error) => return Err(EncodeFailed(error))
-  }
-  let request = OutboundRequest::new(
-    transaction_id,
-    Binding,
-    destination,
-    encoded,
-    policy,
-    NoCredential,
-    0,
-  ).with_transport_reliability(reliability)
-  let effects = engine.handle(SendRequested(request))
-  if effects.is_empty() {
-    Err(DuplicateTransactionId)
-  } else {
-    Ok((BindingHandle::{ transaction_id, }, effects))
+  match
+    start_transaction(
+      engine,
+      generate_id,
+      destination,
+      Binding,
+      [],
+      policy,
+      NoCredential,
+      reliability~,
+    ) {
+    Ok(value) => Ok(value)
+    Err(DuplicateTransactionId) => Err(DuplicateTransactionId)
+    Err(EncodeFailed(error)) => Err(EncodeFailed(error))
+    // Unreachable: no attributes, no credential.
+    Err(ReservedAttribute(_)) | Err(AuthenticationSetupFailed(_)) =>
+      Err(EncodeFailed(@protocol.MessageTooLarge))
   }
 }
 

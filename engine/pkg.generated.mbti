@@ -23,11 +23,15 @@ pub let reliable_transport_policy : RetransmissionPolicy
 
 pub fn send_binding_indication(() -> @protocol.TransactionId, @protocol.TransportAddress, ArrayView[@protocol.AttributeFrame]) -> Result[Array[Effect], @protocol.EncodeError]
 
+pub fn send_indication(() -> @protocol.TransactionId, @protocol.TransportAddress, @protocol.Method, ArrayView[@protocol.AttributeFrame]) -> Result[Array[Effect], @protocol.EncodeError]
+
 pub fn sequential_transaction_id_source(UInt) -> () -> @protocol.TransactionId
 
-pub fn start_authenticated_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, CredentialConfig, reliability? : TransportReliability) -> Result[(BindingHandle, Array[Effect]), AuthenticatedBindingError]
+pub fn start_authenticated_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, CredentialConfig, reliability? : TransportReliability) -> Result[(TransactionHandle, Array[Effect]), AuthenticatedBindingError]
 
-pub fn start_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, reliability? : TransportReliability) -> Result[(BindingHandle, Array[Effect]), StartBindingError]
+pub fn start_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, reliability? : TransportReliability) -> Result[(TransactionHandle, Array[Effect]), StartBindingError]
+
+pub fn start_transaction(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, @protocol.Method, ArrayView[@protocol.AttributeFrame], RetransmissionPolicy, CredentialConfig, reliability? : TransportReliability) -> Result[(TransactionHandle, Array[Effect]), StartTransactionError]
 
 pub fn start_transmission(Transaction) -> Array[Effect]
 
@@ -53,11 +57,6 @@ pub(all) enum AuthenticatedBindingError {
   AuthenticationSetupFailed(@protocol.AuthenticationError)
   DuplicateTransactionId
 } derive(Eq, @debug.Debug)
-
-pub struct BindingHandle {
-  transaction_id : @protocol.TransactionId
-} derive(Eq, @debug.Debug)
-pub fn BindingHandle::transaction_id(Self) -> @protocol.TransactionId
 
 pub(all) enum CorrelationError {
   UnknownTransaction
@@ -120,6 +119,7 @@ pub struct OutboundRequest {
   // private fields
 } derive(Eq, @debug.Debug)
 pub fn OutboundRequest::new(@protocol.TransactionId, @protocol.Method, @protocol.TransportAddress, Bytes, RetransmissionPolicy, CredentialConfig, Int) -> Self
+pub fn OutboundRequest::with_request_attributes(Self, ArrayView[@protocol.AttributeFrame]) -> Self
 pub fn OutboundRequest::with_retry_transaction_ids(Self, ArrayView[@protocol.TransactionId]) -> Self
 pub fn OutboundRequest::with_stale_nonce_retry_limit(Self, Int) -> Self
 pub fn OutboundRequest::with_transport_reliability(Self, TransportReliability) -> Self
@@ -143,6 +143,13 @@ pub fn RetransmissionPolicy::new(Int, Int, Int) -> Self
 
 pub(all) enum StartBindingError {
   EncodeFailed(@protocol.EncodeError)
+  DuplicateTransactionId
+} derive(Eq, @debug.Debug)
+
+pub(all) enum StartTransactionError {
+  EncodeFailed(@protocol.EncodeError)
+  AuthenticationSetupFailed(@protocol.AuthenticationError)
+  ReservedAttribute(UInt)
   DuplicateTransactionId
 } derive(Eq, @debug.Debug)
 
@@ -182,6 +189,12 @@ pub fn Transaction::state(Self) -> TransactionState
 pub fn Transaction::stun_method(Self) -> @protocol.Method
 pub fn Transaction::transaction_id(Self) -> @protocol.TransactionId
 pub fn Transaction::wire_transaction_id(Self) -> @protocol.TransactionId
+
+#alias(BindingHandle)
+pub struct TransactionHandle {
+  transaction_id : @protocol.TransactionId
+} derive(Eq, @debug.Debug)
+pub fn TransactionHandle::transaction_id(Self) -> @protocol.TransactionId
 
 pub struct TransactionMap {
   entries : Array[Transaction]

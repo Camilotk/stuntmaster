@@ -72,6 +72,9 @@ pub struct OutboundRequest {
   priv stale_nonce_retry_limit : Int
   /// The transport the request is sent over (default `Unreliable`).
   priv transport_reliability : TransportReliability
+  /// The request's own attributes (without credentials), so a challenge
+  /// retry can re-send the same request with fresh credentials.
+  priv request_attributes : Array[@protocol.AttributeFrame]
 } derive(Eq, @debug.Debug)
 
 ///|
@@ -91,7 +94,9 @@ pub fn OutboundRequest::new(
 ) -> OutboundRequest {
   OutboundRequest::{
     transaction_id,
-    stun_method,
+    // The same canonical form the wire codec uses (`Unknown(1)` is
+    // Binding), so correlation compares like with like.
+    stun_method: @protocol.Method::from_number(stun_method.number()),
     destination,
     message,
     policy,
@@ -100,7 +105,22 @@ pub fn OutboundRequest::new(
     retry_transaction_ids: [],
     stale_nonce_retry_limit: default_max_stale_nonce_retries,
     transport_reliability: Unreliable,
+    request_attributes: [],
   }
+}
+
+///|
+/// The same request with `attributes` recorded as its own attributes —
+/// everything but the credential attributes and FINGERPRINT — so that a
+/// long-term challenge retry re-sends the same request (RFC 8489 §9.2.5).
+/// `start_transaction` does this for you. Without it the engine takes them
+/// from the encoded request itself. Either way, attributes the engine owns
+/// (credentials, FINGERPRINT) are left out: it adds those itself.
+pub fn OutboundRequest::with_request_attributes(
+  self : OutboundRequest,
+  attributes : ArrayView[@protocol.AttributeFrame],
+) -> OutboundRequest {
+  OutboundRequest::{ ..self, request_attributes: attributes.to_owned() }
 }
 
 ///|

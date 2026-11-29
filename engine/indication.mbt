@@ -8,16 +8,7 @@ pub fn send_binding_indication(
   destination : @protocol.TransportAddress,
   attributes : ArrayView[@protocol.AttributeFrame],
 ) -> Result[Array[Effect], @protocol.EncodeError] {
-  let message = match
-    @protocol.build_binding_indication(generate_id(), attributes) {
-    Ok(value) => value
-    Err(@protocol.EncodeFailed(error)) => return Err(error)
-    Err(@protocol.AddressFailed(_)) => return Err(@protocol.MessageTooLarge)
-  }
-  match @protocol.encode_message(message) {
-    Ok(bytes) => Ok([SendDatagram(bytes, destination)])
-    Err(error) => Err(error)
-  }
+  send_indication(generate_id, destination, Binding, attributes)
 }
 
 ///|

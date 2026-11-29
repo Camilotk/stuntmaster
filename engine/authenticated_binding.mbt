@@ -75,58 +75,24 @@ pub fn start_authenticated_binding(
   credential : CredentialConfig,
   reliability? : TransportReliability = Unreliable,
 ) -> Result[(BindingHandle, Array[Effect]), AuthenticatedBindingError] {
-  let transaction_id = generate_id()
-  let empty_attributes : Array[@protocol.AttributeFrame] = []
-  let encoded = match
-    build_binding_request(transaction_id, empty_attributes[:]) {
-    Ok(value) => value
-    Err(error) => return Err(EncodeFailed(error))
-  }
-  let signed = match credential {
-    NoCredential => encoded
-    LongTerm(_, _) => encoded
-    ShortTermWithUsername(username, password) =>
-      match sign_short_term_with_username(transaction_id, username, password) {
-        Ok(value) => value
-        Err(error) => return Err(error)
-      }
-    ShortTerm(password) => {
-      let short_term_credential = @protocol.ShortTermCredential::new(
-        password[:],
-      )
-      match short_term_credential.append_message_integrity(encoded[:]) {
-        Ok(value) => value
-        Err(error) => return Err(AuthenticationSetupFailed(error))
-      }
-    }
-  }
-  // Every challenge retry needs its own transaction id (RFC 8489 §5); the
-  // engine has no randomness, so draw them now. Only long-term credentials
-  // are ever challenged.
-  let retry_ids : Array[@protocol.TransactionId] = match credential {
-    LongTerm(_, _) =>
-      Array::makei(
-        default_max_challenge_retries + default_max_stale_nonce_retries,
-        fn(_) { generate_id() },
-      )
-    NoCredential | ShortTerm(_) | ShortTermWithUsername(_, _) => []
-  }
-  let request = OutboundRequest::new(
-      transaction_id,
-      Binding,
+  match
+    start_transaction(
+      engine,
+      generate_id,
       destination,
-      signed,
+      Binding,
+      [],
       policy,
       credential,
-      default_max_challenge_retries,
-    )
-    .with_retry_transaction_ids(retry_ids)
-    .with_transport_reliability(reliability)
-  let effects = engine.handle(SendRequested(request))
-  if effects.is_empty() {
-    Err(DuplicateTransactionId)
-  } else {
-    Ok((BindingHandle::{ transaction_id, }, effects))
+      reliability~,
+    ) {
+    Ok(value) => Ok(value)
+    Err(DuplicateTransactionId) => Err(DuplicateTransactionId)
+    Err(EncodeFailed(error)) => Err(EncodeFailed(error))
+    Err(AuthenticationSetupFailed(error)) =>
+      Err(AuthenticationSetupFailed(error))
+    // Unreachable: a Binding started here carries no attributes of its own.
+    Err(ReservedAttribute(_)) => Err(EncodeFailed(@protocol.MessageTooLarge))
   }
 }
 
@@ -673,7 +639,12 @@ fn retry_with_challenge(
     Ok(value) => value
     Err(_) => return Err(())
   }
-  let encoded = match build_binding_request(retry_id, attributes[:]) {
+  // Re-send the caller's own request — same method, same attributes — with
+  // the credential attributes after them (RFC 8489 §9.2.5).
+  let all = transaction.request_attributes.copy()
+  all.append(attributes)
+  let encoded = match
+    build_request(transaction.stun_method, Request, retry_id, all[:]) {
     Ok(value) => value
     Err(_) => return Err(())
   }
@@ -704,14 +675,17 @@ fn retry_with_challenge(
 }
 
 ///|
-/// A Binding Request carrying USERNAME, then MESSAGE-INTEGRITY, then
-/// MESSAGE-INTEGRITY-SHA256 (the order `security_order.mbt` requires: no
-/// MESSAGE-INTEGRITY after -SHA256), per RFC 8489 §9.1.2.
+/// A request of `stun_method` carrying the caller's `attributes`, then
+/// USERNAME, then MESSAGE-INTEGRITY, then MESSAGE-INTEGRITY-SHA256 (the
+/// order `security_order.mbt` requires: no MESSAGE-INTEGRITY after -SHA256),
+/// per RFC 8489 §9.1.2.
 fn sign_short_term_with_username(
+  stun_method : @protocol.Method,
   transaction_id : @protocol.TransactionId,
+  attributes : ArrayView[@protocol.AttributeFrame],
   username : String,
   password : Bytes,
-) -> Result[Bytes, AuthenticatedBindingError] {
+) -> Result[Bytes, StartTransactionError] {
   let username_wire = match
     @protocol.WireText::from_bytes(@utf8.encode(username)) {
     Ok(value) => value
@@ -722,7 +696,10 @@ fn sign_short_term_with_username(
     Ok(frame) => frame
     Err(error) => return Err(EncodeFailed(error))
   }
-  let encoded = match build_binding_request(transaction_id, [username_frame]) {
+  let all = attributes.to_owned()
+  all.push(username_frame)
+  let encoded = match
+    build_request(stun_method, Request, transaction_id, all[:]) {
     Ok(value) => value
     Err(error) => return Err(EncodeFailed(error))
   }

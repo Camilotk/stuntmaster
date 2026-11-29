@@ -66,10 +66,33 @@ fn Engine::handle_send_requested(
   transaction.spare_transaction_ids = request.retry_transaction_ids.copy()
   transaction.stale_nonce_retry_limit = request.stale_nonce_retry_limit
   transaction.transport_reliability = request.transport_reliability
+  transaction.request_attributes = own_request_attributes(request)
   match self.transactions.insert(transaction) {
     DuplicateRejected => []
     Inserted => start_transmission(transaction)
   }
+}
+
+///|
+/// The request's own attributes, for re-sending it on a challenge retry:
+/// those recorded with `OutboundRequest::with_request_attributes`, or —
+/// when none were — the ones in the encoded request (its processing view).
+/// Engine-owned types (`engine_owned_attribute_types`) are always left out,
+/// since the engine adds credentials and FINGERPRINT itself.
+fn own_request_attributes(
+  request : OutboundRequest,
+) -> Array[@protocol.AttributeFrame] {
+  let candidates : Array[@protocol.AttributeFrame] = if request.request_attributes.is_empty() {
+    match @protocol.decode_message(request.message[:]) {
+      Ok(message) => message.processing_view().attributes().iter().to_array()
+      Err(_) => []
+    }
+  } else {
+    request.request_attributes
+  }
+  candidates.filter(fn(attribute) {
+    !engine_owned_attribute_types.contains(attribute.attribute_type())
+  })
 }
 
 ///|

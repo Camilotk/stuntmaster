@@ -198,3 +198,57 @@ fn start_long_term_binding(
     @engine.LongTerm("user", "pass"),
   ).unwrap()
 }
+
+///|
+/// A success response of `stun_method` carrying XOR-MAPPED-ADDRESS.
+fn build_method_success_response(
+  transaction_id : @protocol.TransactionId,
+  stun_method : @protocol.Method,
+) -> Bytes {
+  @protocol.encode_message(
+    @protocol.Message::new(
+      stun_method,
+      @protocol.SuccessResponse,
+      transaction_id,
+      [
+        @protocol.encode_xor_mapped_address_attribute(
+          loopback_destination(),
+          transaction_id,
+        ).unwrap(),
+      ],
+    ).unwrap(),
+  ).unwrap()
+}
+
+///|
+/// Like `build_challenge_response`, for a request of `stun_method`.
+fn build_method_challenge_response(
+  stun_method : @protocol.Method,
+  transaction_id : @protocol.TransactionId,
+  code : UInt,
+  realm : String,
+  nonce : String,
+) -> Bytes {
+  @protocol.encode_message(
+    @protocol.Message::new(
+      stun_method,
+      @protocol.ErrorResponse,
+      transaction_id,
+      [
+        @protocol.encode_error_code(
+          @protocol.ErrorCode::standard(code).unwrap(),
+        ).unwrap(),
+        @protocol.encode_text_attribute(
+          @protocol.Realm(
+            @protocol.WireText::from_bytes(@utf8.encode(realm)).unwrap(),
+          ),
+        ).unwrap(),
+        @protocol.encode_text_attribute(
+          @protocol.Nonce(
+            @protocol.WireText::from_bytes(@utf8.encode(nonce)).unwrap(),
+          ),
+        ).unwrap(),
+      ],
+    ).unwrap(),
+  ).unwrap()
+}

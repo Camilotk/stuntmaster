@@ -53,6 +53,8 @@ pub struct Transaction {
   /// unchanged long-term credentials over an unreliable transport; reported
   /// as `AuthenticationFailed` if the attempt then times out.
   priv mut authentication_rejection_seen : Bool
+  /// The request's own attributes (see `OutboundRequest::with_request_attributes`).
+  priv mut request_attributes : Array[@protocol.AttributeFrame]
   /// The `REALM` a long-term-credential challenge established, if any.
   /// `None` until the first challenge is answered; once set, it doubles as
   /// "a shared key now exists" — see
@@ -98,6 +100,7 @@ pub fn Transaction::new(
     transport_reliability: Unreliable,
     integrity_failure_seen: false,
     authentication_rejection_seen: false,
+    request_attributes: [],
     realm: None,
     password_algorithm: None,
   }
