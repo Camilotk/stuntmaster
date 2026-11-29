@@ -11,6 +11,8 @@ pub fn classify_inbound(BytesView) -> Inbound
 
 pub fn process_binding_request(BytesView, @protocol.TransportAddress, ServerConfig) -> ServerOutcome
 
+pub fn process_short_term_binding_request(BytesView, @protocol.TransportAddress, ServerConfig, (String) -> Bytes?) -> ServerOutcome
+
 pub let supported_methods : ReadOnlyArray[@protocol.Method]
 
 // Errors

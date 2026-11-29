@@ -78,23 +78,34 @@ pub fn process_binding_request(
         source,
         software_attributes(config),
       )
-      finish_response(request, built, config)
+      finish_response(request, built, config, Unsigned)
     }
-    RejectUnknownAttributes(request, unknown) => {
-      let attributes = software_attributes(config)
-      match @protocol.UnknownAttributes::new(unknown) {
-        Ok(value) =>
-          match @protocol.encode_unknown_attributes(value) {
-            Ok(frame) => attributes.insert(0, frame)
-            Err(_) => return server_error(request, config)
-          }
-        Err(_) => return server_error(request, config)
-      }
-      error_response(
-        request, @protocol.error_unknown_attribute, attributes, config,
-      )
-    }
+    RejectUnknownAttributes(request, unknown) =>
+      unknown_attributes_response(request, unknown, config, Unsigned)
   }
+}
+
+///|
+/// 420 (Unknown Attribute) listing every unknown comprehension-required
+/// type in UNKNOWN-ATTRIBUTES (§6.3.1).
+fn unknown_attributes_response(
+  request : @protocol.Message,
+  unknown : Array[UInt],
+  config : ServerConfig,
+  signer : ResponseSigner,
+) -> ServerOutcome {
+  let attributes = software_attributes(config)
+  match @protocol.UnknownAttributes::new(unknown) {
+    Ok(value) =>
+      match @protocol.encode_unknown_attributes(value) {
+        Ok(frame) => attributes.insert(0, frame)
+        Err(_) => return server_error(request, config, signer)
+      }
+    Err(_) => return server_error(request, config, signer)
+  }
+  error_response(
+    request, @protocol.error_unknown_attribute, attributes, config, signer,
+  )
 }
 
 ///|
@@ -120,6 +131,7 @@ fn error_response(
   code : UInt,
   attributes : Array[@protocol.AttributeFrame],
   config : ServerConfig,
+  signer : ResponseSigner,
 ) -> ServerOutcome {
   let error_code = match @protocol.ErrorCode::standard(code) {
     Ok(value) => value
@@ -130,7 +142,7 @@ fn error_response(
     error_code,
     attributes,
   )
-  finish_response(request, built, config)
+  finish_response(request, built, config, signer)
 }
 
 ///|
@@ -139,6 +151,7 @@ fn error_response(
 fn server_error(
   request : @protocol.Message,
   config : ServerConfig,
+  signer : ResponseSigner,
 ) -> ServerOutcome {
   let error_code = match
     @protocol.ErrorCode::standard(@protocol.error_server_error) {
@@ -152,7 +165,7 @@ fn server_error(
       [],
     ) {
     Ok(message) =>
-      match encode_with_fingerprint(request, message, config) {
+      match encode_response(request, message, config, signer) {
         Some(bytes) => Respond(bytes)
         None => Drop(ResponseEncodingFailed)
       }
@@ -165,24 +178,32 @@ fn finish_response(
   request : @protocol.Message,
   built : Result[@protocol.Message, @protocol.BindingBuildError],
   config : ServerConfig,
+  signer : ResponseSigner,
 ) -> ServerOutcome {
   match built {
-    Err(_) => server_error(request, config)
+    Err(_) => server_error(request, config, signer)
     Ok(message) =>
-      match encode_with_fingerprint(request, message, config) {
+      match encode_response(request, message, config, signer) {
         Some(bytes) => Respond(bytes)
-        None => server_error(request, config)
+        None => server_error(request, config, signer)
       }
   }
 }
 
 ///|
-fn encode_with_fingerprint(
+/// Encodes `response`, appends its integrity attribute per `signer`, then
+/// FINGERPRINT per the policy — in the order §6.3 requires.
+fn encode_response(
   request : @protocol.Message,
   response : @protocol.Message,
   config : ServerConfig,
+  signer : ResponseSigner,
 ) -> Bytes? {
-  let bytes = match @protocol.encode_message(response) {
+  let encoded = match @protocol.encode_message(response) {
+    Ok(value) => value
+    Err(_) => return None
+  }
+  let bytes = match signer.sign(encoded) {
     Ok(value) => value
     Err(_) => return None
   }
@@ -198,5 +219,27 @@ fn encode_with_fingerprint(
   match @protocol.append_fingerprint(bytes[:]) {
     Ok(value) => Some(value)
     Err(_) => None
+  }
+}
+
+///|
+/// How a response is authenticated: not at all, or with the same integrity
+/// algorithm and key that authenticated the request (§9.1.3, §9.2.4).
+priv enum ResponseSigner {
+  Unsigned
+  ShortTermSha1(@protocol.ShortTermCredential)
+  ShortTermSha256(@protocol.ShortTermCredential)
+}
+
+///|
+fn ResponseSigner::sign(
+  self : ResponseSigner,
+  encoded : Bytes,
+) -> Result[Bytes, @protocol.AuthenticationError] {
+  match self {
+    Unsigned => Ok(encoded)
+    ShortTermSha1(credential) => credential.append_message_integrity(encoded[:])
+    ShortTermSha256(credential) =>
+      credential.append_message_integrity_sha256(encoded[:])
   }
 }
