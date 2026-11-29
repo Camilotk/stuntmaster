@@ -89,3 +89,29 @@ test "nonce with cookie respects the 128-character limit" {
     Err(@protocol.TextAttributeTooLong),
   )
 }
+
+///|
+test "nonces with non-BMP characters near the cookie boundary are rejected safely" {
+  // The NONCE comes from the network. A character outside the BMP is two
+  // UTF-16 code units; placed so the 9-character prefix boundary splits it,
+  // parsing must answer `None` rather than abort.
+  for
+    nonce in [
+      "obMatJos\u{1F600}AAAA", "obMatJo\u{1F600}AAAAA", "\u{1F600}obMatJos2AAAA",
+      "obMatJos2\u{1F600}AAA", "obMatJos2AA\u{1F600}A",
+    ] {
+    @test.assert_eq(
+      @protocol.parse_nonce_cookie(
+        @protocol.WireText::from_bytes(@utf8.encode(nonce)).unwrap(),
+      ),
+      None,
+    )
+  }
+  // A non-BMP character after a complete cookie is just suffix material.
+  assert_true(
+    @protocol.parse_nonce_cookie(
+      @protocol.WireText::from_bytes(@utf8.encode("obMatJos2AAAA\u{1F600}")).unwrap(),
+    )
+    is Some(_),
+  )
+}

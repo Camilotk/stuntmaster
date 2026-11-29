@@ -67,16 +67,6 @@ pub fn SecurityFeatures::bits(self : SecurityFeatures) -> UInt {
 let base64_alphabet : String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 ///|
-fn base64_value(c : Char) -> Int? {
-  for i in 0..<64 {
-    if base64_alphabet[i].unsafe_to_char() == c {
-      return Some(i)
-    }
-  }
-  None
-}
-
-///|
 /// The four base64 characters encoding the 24-bit field (no padding is ever
 /// needed for exactly three bytes).
 pub fn SecurityFeatures::encode(self : SecurityFeatures) -> String {
@@ -95,27 +85,48 @@ pub fn SecurityFeatures::nonce_cookie(self : SecurityFeatures) -> String {
 }
 
 ///|
+/// The base64 (RFC 4648 §4) value of one ASCII byte, or `None`.
+fn base64_byte_value(byte : Byte) -> UInt? {
+  let b = byte.to_uint()
+  if b >= 0x41U && b <= 0x5AU {
+    Some(b - 0x41U) // 'A'..'Z'
+  } else if b >= 0x61U && b <= 0x7AU {
+    Some(b - 0x61U + 26U) // 'a'..'z'
+  } else if b >= 0x30U && b <= 0x39U {
+    Some(b - 0x30U + 52U) // '0'..'9'
+  } else if b == 0x2BU {
+    Some(62U) // '+'
+  } else if b == 0x2FU {
+    Some(63U) // '/'
+  } else {
+    None
+  }
+}
+
+///|
 /// Parses the nonce cookie at the start of a NONCE value. Returns `None`
 /// when the nonce does not start with `obMatJos2` followed by four valid
 /// base64 characters — i.e. the server predates RFC 8489 (or chose not to
 /// advertise features) and the client must behave as RFC 5389.
+///
+/// The NONCE comes from the network, so this works on its UTF-8 bytes: the
+/// cookie is pure ASCII, and a byte comparison cannot split a multi-byte
+/// character the way slicing the decoded text by UTF-16 index could.
 pub fn parse_nonce_cookie(nonce : WireText) -> SecurityFeatures? {
-  let text = try @utf8.decode(nonce.bytes[:]) catch {
-    _ => return None
-  } noraise {
-    value => value
-  }
-  if text.length() < nonce_cookie_length {
+  let bytes = nonce.bytes
+  let prefix_length = nonce_cookie_prefix.length()
+  if bytes.length() < nonce_cookie_length {
     return None
   }
-  if text[0:nonce_cookie_prefix.length()] != nonce_cookie_prefix[:] {
-    return None
+  for i in 0..<prefix_length {
+    if bytes[i].to_int() != nonce_cookie_prefix[i].to_int() {
+      return None
+    }
   }
   let mut bits = 0U
   for i in 0..<4 {
-    let c = text[nonce_cookie_prefix.length() + i].unsafe_to_char()
-    match base64_value(c) {
-      Some(value) => bits = (bits << 6) | value.reinterpret_as_uint()
+    match base64_byte_value(bytes[prefix_length + i]) {
+      Some(value) => bits = (bits << 6) | value
       None => return None
     }
   }
