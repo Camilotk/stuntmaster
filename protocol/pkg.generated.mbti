@@ -86,6 +86,8 @@ pub fn decode_xor_mapped_address(BytesView, TransactionId) -> Result[TransportAd
 
 pub fn decode_xor_mapped_address_attribute(AttributeFrame, TransactionId) -> Result[TransportAddress, AddressError]
 
+pub fn default_port(DiscoveryTransport) -> Int
+
 pub fn encode_alternate_domain(AlternateDomain) -> AttributeFrame
 
 pub fn encode_alternate_server(TransportAddress) -> Result[AttributeFrame, AddressError]
@@ -150,6 +152,8 @@ pub let nonce_cookie_length : Int
 
 pub let nonce_cookie_prefix : String
 
+pub fn order_srv_records(ArrayView[SrvRecord], (Int) -> Int) -> Array[SrvRecord]
+
 pub fn parse_attribute_frame(BytesView) -> Result[AttributeFrame, DecodeError]
 
 pub fn parse_attribute_frames(BytesView) -> Result[Array[AttributeFrame], DecodeError]
@@ -161,6 +165,8 @@ pub let password_algorithm_md5 : UInt
 pub let password_algorithm_sha256 : UInt
 
 pub let rfc8489_attribute_types : ReadOnlyArray[UInt]
+
+pub fn srv_query_name(StringView, DiscoveryTransport) -> String
 
 pub fn standard_error_reason(UInt) -> String?
 
@@ -241,6 +247,13 @@ pub(all) enum DecodeError {
   TruncatedAttributeHeader
   TruncatedAttributeValue
   TruncatedAttributePadding
+} derive(Eq, @debug.Debug)
+
+pub(all) enum DiscoveryTransport {
+  Udp
+  Tcp
+  Tls
+  Dtls
 } derive(Eq, @debug.Debug)
 
 pub(all) enum EncodeError {
@@ -417,6 +430,18 @@ pub fn ShortTermCredential::verify(Self, BytesView, BytesView) -> Result[Unit, A
 pub fn ShortTermCredential::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
 pub fn ShortTermCredential::verify_message_integrity_sha256(Self, BytesView) -> Result[Unit, AuthenticationError]
 pub fn ShortTermCredential::verify_preferred_message_integrity(Self, BytesView) -> Result[VerifiedMessageIntegrity, AuthenticationError]
+
+pub struct SrvRecord {
+  priority : Int
+  weight : Int
+  target : String
+  port : Int
+} derive(Eq, @debug.Debug)
+pub fn SrvRecord::new(Int, Int, String, Int) -> Self
+pub fn SrvRecord::port(Self) -> Int
+pub fn SrvRecord::priority(Self) -> Int
+pub fn SrvRecord::target(Self) -> String
+pub fn SrvRecord::weight(Self) -> Int
 
 pub(all) enum StreamFrame {
   NeedMore(Int)
