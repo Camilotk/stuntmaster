@@ -229,6 +229,8 @@ priv enum ResponseSigner {
   Unsigned
   ShortTermSha1(@protocol.ShortTermCredential)
   ShortTermSha256(@protocol.ShortTermCredential)
+  LongTermSha1(@protocol.LongTermCredentialKey)
+  LongTermSha256(@protocol.LongTermCredentialKey)
 }
 
 ///|
@@ -241,5 +243,7 @@ fn ResponseSigner::sign(
     ShortTermSha1(credential) => credential.append_message_integrity(encoded[:])
     ShortTermSha256(credential) =>
       credential.append_message_integrity_sha256(encoded[:])
+    LongTermSha1(key) => key.append_message_integrity(encoded[:])
+    LongTermSha256(key) => key.append_message_integrity_sha256(encoded[:])
   }
 }

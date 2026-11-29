@@ -6,5 +6,6 @@ import {
 
 import {
   "moonbitlang/core/test",
+  "moonbitlang/core/ref",
   "Camilotk/stuntmaster/engine",
 } for "test"
