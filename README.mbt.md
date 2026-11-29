@@ -4,30 +4,50 @@ stuntmaster is the production-grade RFC 8489 STUN stack for MoonBit — proven a
 
 ## Scope
 
-Version 0.2.4 provides a pure RFC 8489 protocol package, a
-protocol-independent STUN transaction engine, RFC 7983 packet
-demultiplexing, and the native infrastructure the upcoming UDP/TCP/TLS
-transports build on.
+The development line after 0.2.4 provides a pure RFC 8489 protocol
+package, a protocol-independent STUN transaction engine, a pure STUN
+server, RFC 7983 packet demultiplexing, and the native infrastructure the
+upcoming UDP/TCP/TLS transports build on.
 
 `protocol`:
 
-- fixed-header, message-type, attribute-frame, and generic message codecs;
+- fixed-header, message-type, attribute-frame, and generic message codecs,
+  plus stream framing for STUN over TCP/TLS (`next_stream_message_length`);
 - IPv4 and IPv6 MAPPED-ADDRESS, XOR-MAPPED-ADDRESS, and ALTERNATE-SERVER values;
-- USERNAME, REALM, NONCE, SOFTWARE, ERROR-CODE, and UNKNOWN-ATTRIBUTES values;
-- short-term credentials and legacy MD5 long-term key derivation;
-- MESSAGE-INTEGRITY and full-length MESSAGE-INTEGRITY-SHA256 signing and verification;
+- USERNAME, REALM, NONCE, SOFTWARE, ERROR-CODE, UNKNOWN-ATTRIBUTES, USERHASH,
+  PASSWORD-ALGORITHM(S), and ALTERNATE-DOMAIN values;
+- the RFC 8489 nonce cookie and STUN Security Features;
+- short-term credentials, MD5 and SHA-256 long-term key derivation
+  (`from_credentials_with_algorithm`), and USERNAME/USERHASH identification;
+- MESSAGE-INTEGRITY and MESSAGE-INTEGRITY-SHA256 signing and verification
+  (truncated SHA-256 values accepted on receipt);
 - FINGERPRINT generation and verification;
-- security-attribute order validation; and
-- complete RFC 5769 request and IPv4/IPv6 response vectors.
+- security-attribute order validation, an attribute registry, and Binding
+  message builders;
+- pure server-discovery helpers (default ports, SRV names, RFC 2782 ordering); and
+- complete RFC 5769 request and IPv4/IPv6 response vectors, mutation tests,
+  and independently generated SHA-256 integrity vectors.
 
 `engine`:
 
 - an I/O-free, clock-free event/effect transaction state machine (`Engine::handle`);
-- transaction tracking, response correlation, and RFC 8489 §6.2.1 retransmission timing;
+- transaction tracking, response correlation, and RFC 8489 §6.2.1 retransmission
+  timing, plus a single-send policy for reliable transports (§6.2.2);
 - a generation-based guard against stale retransmission timers;
-- an injectable transaction-ID source, with a deterministic generator for tests; and
+- an injectable transaction-ID source, with a deterministic generator for tests;
 - unauthenticated and short-/long-term-authenticated Binding transaction flows,
-  including inbound MESSAGE-INTEGRITY verification on responses.
+  including inbound integrity verification, password-algorithm negotiation,
+  and USERHASH when the server asks for username anonymity;
+- FINGERPRINT checks and unknown comprehension-required attribute handling on
+  receipt, `300 Try Alternate` reporting, and Binding indications.
+
+`server`:
+
+- I/O-free classification of inbound datagrams (RFC 8489 §6.3);
+- Binding responses carrying XOR-MAPPED-ADDRESS, 420 for unknown
+  comprehension-required attributes, configurable SOFTWARE and FINGERPRINT; and
+- short-term (§9.1.3) and long-term (§9.2.4) authentication, with nonce
+  issuance, nonce freshness, and password lookup injected by the caller.
 
 `mux`:
 
@@ -44,8 +64,8 @@ transports build on.
   source, sourcing OS-grade secure randomness from `/dev/urandom` and
   failing loudly rather than degrading if that source is ever exhausted.
 
-Real sockets/DNS, PRECIS processing, password-algorithm negotiation, and
-SHA-256 long-term key derivation are outside this release.
+Real sockets/DNS and PRECIS (OpaqueString/SASLprep) processing are outside
+this release: callers pass already-prepared usernames, realms, and passwords.
 
 ## Installation
 
@@ -53,7 +73,8 @@ SHA-256 long-term key derivation are outside this release.
 moon add Camilotk/stuntmaster@0.2.4
 ```
 
-Import the protocol package from `Camilotk/stuntmaster/protocol`.
+Import the packages from `Camilotk/stuntmaster/protocol`,
+`Camilotk/stuntmaster/engine`, and `Camilotk/stuntmaster/server`.
 
 ## Security Boundaries
 
@@ -67,9 +88,10 @@ The algorithm-specific verification methods are low-level operations. A
 FINGERPRINT detects accidental corruption and protocol multiplexing mistakes; it
 does not authenticate a message.
 
-`LongTermCredentialKey::from_credentials` implements legacy MD5 derivation over
-the exact UTF-8 bytes of `username:realm:password`. Callers must apply the
-required OpaqueString or legacy SASLprep processing before calling it. The
+`LongTermCredentialKey::from_credentials` (MD5) and
+`from_credentials_with_algorithm` (MD5 or SHA-256) hash the exact UTF-8 bytes
+of `username:realm:password`. Callers must apply the required OpaqueString or
+legacy SASLprep processing before calling them. The
 MESSAGE-INTEGRITY-SHA256 API always emits the RFC default full 32-byte value and
 accepts any legal received length (16 to 32 bytes in multiples of 4, RFC 8489
 §14.6), comparing the received prefix of the HMAC in constant time.
