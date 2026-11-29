@@ -67,6 +67,12 @@ fn Engine::handle_send_requested(
   transaction.stale_nonce_retry_limit = request.stale_nonce_retry_limit
   transaction.transport_reliability = request.transport_reliability
   transaction.request_attributes = own_request_attributes(request)
+  transaction.fingerprint = request.fingerprint ||
+    (match @protocol.decode_message(request.message[:]) {
+      Ok(message) =>
+        message.find_attribute(@protocol.attribute_fingerprint) is Some(_)
+      Err(_) => false
+    })
   match self.transactions.insert(transaction) {
     DuplicateRejected => []
     Inserted => start_transmission(transaction)

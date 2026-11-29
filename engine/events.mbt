@@ -75,6 +75,10 @@ pub struct OutboundRequest {
   /// The request's own attributes (without credentials), so a challenge
   /// retry can re-send the same request with fresh credentials.
   priv request_attributes : Array[@protocol.AttributeFrame]
+  /// Whether every request this transaction sends ends with FINGERPRINT
+  /// (RFC 8489 §7: "When the FINGERPRINT extension is used, an agent
+  /// includes the FINGERPRINT attribute in messages it sends").
+  priv fingerprint : Bool
 } derive(Eq, @debug.Debug)
 
 ///|
@@ -106,7 +110,19 @@ pub fn OutboundRequest::new(
     stale_nonce_retry_limit: default_max_stale_nonce_retries,
     transport_reliability: Unreliable,
     request_attributes: [],
+    fingerprint: false,
   }
+}
+
+///|
+/// The same request with FINGERPRINT appended (after integrity) to every
+/// request the transaction sends, challenge retries included. A request
+/// whose encoded bytes already end in FINGERPRINT turns this on by itself.
+pub fn OutboundRequest::with_fingerprint(
+  self : OutboundRequest,
+  fingerprint : Bool,
+) -> OutboundRequest {
+  OutboundRequest::{ ..self, fingerprint, }
 }
 
 ///|

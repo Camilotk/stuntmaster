@@ -75,7 +75,8 @@ fn build_request(
 ///
 /// `reliability` says whether `destination` is reached over UDP/DTLS
 /// (`Unreliable`, the default) or TCP/TLS (`Reliable`; pair it with
-/// `reliable_transport_policy`). For `LongTerm`, `generate_id` is called
+/// `reliable_transport_policy`). `fingerprint` appends FINGERPRINT to every
+/// request sent, retries included (RFC 8489 §7). For `LongTerm`, `generate_id` is called
 /// `1 + default_max_challenge_retries + default_max_stale_nonce_retries`
 /// times, once per request that may be sent (RFC 8489 §5: every request
 /// needs a new id); `DuplicateTransactionId` is returned if any is already
@@ -89,6 +90,7 @@ pub fn start_transaction(
   policy : RetransmissionPolicy,
   credential : CredentialConfig,
   reliability? : TransportReliability = Unreliable,
+  fingerprint? : Bool = false,
 ) -> Result[(TransactionHandle, Array[Effect]), StartTransactionError] {
   for attribute in attributes {
     if engine_owned_attribute_types.contains(attribute.attribute_type()) {
@@ -125,6 +127,14 @@ pub fn start_transaction(
       }
     }
   }
+  let signed = if fingerprint {
+    match @protocol.append_fingerprint(signed[:]) {
+      Ok(value) => value
+      Err(_) => return Err(EncodeFailed(@protocol.MessageTooLarge))
+    }
+  } else {
+    signed
+  }
   // Every challenge retry needs its own transaction id (RFC 8489 §5); the
   // engine has no randomness, so draw them now. Only long-term credentials
   // are ever challenged.
@@ -146,6 +156,7 @@ pub fn start_transaction(
     .with_request_attributes(attributes)
     .with_retry_transaction_ids(retry_ids)
     .with_transport_reliability(reliability)
+    .with_fingerprint(fingerprint)
   let effects = engine.handle(SendRequested(request))
   if effects.is_empty() {
     Err(DuplicateTransactionId)

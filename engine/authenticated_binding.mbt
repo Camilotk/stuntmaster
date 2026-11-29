@@ -656,6 +656,14 @@ fn retry_with_challenge(
     Ok(value) => value
     Err(_) => return Err(())
   }
+  let signed = if transaction.fingerprint {
+    match @protocol.append_fingerprint(signed[:]) {
+      Ok(value) => value
+      Err(_) => return Err(())
+    }
+  } else {
+    signed
+  }
   // Commit: the spare id becomes the wire id; the old one is retired, so a
   // late response to it no longer correlates.
   transaction.rotate_wire_transaction_id()

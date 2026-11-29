@@ -55,6 +55,8 @@ pub struct Transaction {
   priv mut authentication_rejection_seen : Bool
   /// The request's own attributes (see `OutboundRequest::with_request_attributes`).
   priv mut request_attributes : Array[@protocol.AttributeFrame]
+  /// Append FINGERPRINT to every request sent (RFC 8489 §7).
+  priv mut fingerprint : Bool
   /// The `REALM` a long-term-credential challenge established, if any.
   /// `None` until the first challenge is answered; once set, it doubles as
   /// "a shared key now exists" — see
@@ -101,6 +103,7 @@ pub fn Transaction::new(
     integrity_failure_seen: false,
     authentication_rejection_seen: false,
     request_attributes: [],
+    fingerprint: false,
     realm: None,
     password_algorithm: None,
   }

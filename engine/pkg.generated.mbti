@@ -31,7 +31,7 @@ pub fn start_authenticated_binding(Engine, () -> @protocol.TransactionId, @proto
 
 pub fn start_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, reliability? : TransportReliability) -> Result[(TransactionHandle, Array[Effect]), StartBindingError]
 
-pub fn start_transaction(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, @protocol.Method, ArrayView[@protocol.AttributeFrame], RetransmissionPolicy, CredentialConfig, reliability? : TransportReliability) -> Result[(TransactionHandle, Array[Effect]), StartTransactionError]
+pub fn start_transaction(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, @protocol.Method, ArrayView[@protocol.AttributeFrame], RetransmissionPolicy, CredentialConfig, reliability? : TransportReliability, fingerprint? : Bool) -> Result[(TransactionHandle, Array[Effect]), StartTransactionError]
 
 pub fn start_transmission(Transaction) -> Array[Effect]
 
@@ -119,6 +119,7 @@ pub struct OutboundRequest {
   // private fields
 } derive(Eq, @debug.Debug)
 pub fn OutboundRequest::new(@protocol.TransactionId, @protocol.Method, @protocol.TransportAddress, Bytes, RetransmissionPolicy, CredentialConfig, Int) -> Self
+pub fn OutboundRequest::with_fingerprint(Self, Bool) -> Self
 pub fn OutboundRequest::with_request_attributes(Self, ArrayView[@protocol.AttributeFrame]) -> Self
 pub fn OutboundRequest::with_retry_transaction_ids(Self, ArrayView[@protocol.TransactionId]) -> Self
 pub fn OutboundRequest::with_stale_nonce_retry_limit(Self, Int) -> Self
