@@ -19,6 +19,8 @@ pub fn extract_mapped_address(@protocol.TransactionId, @protocol.Message) -> Res
 
 pub let reliable_transport_policy : RetransmissionPolicy
 
+pub fn send_binding_indication(() -> @protocol.TransactionId, @protocol.TransportAddress, ArrayView[@protocol.AttributeFrame]) -> Result[Array[Effect], @protocol.EncodeError]
+
 pub fn sequential_transaction_id_source(UInt) -> () -> @protocol.TransactionId
 
 pub fn start_authenticated_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, CredentialConfig) -> Result[(BindingHandle, Array[Effect]), AuthenticatedBindingError]
@@ -75,6 +77,7 @@ pub(all) enum Effect {
   EmitSuccess(@protocol.TransactionId, @protocol.Message)
   EmitProtocolError(@protocol.TransactionId, ProtocolErrorReason)
   EmitTimeout(@protocol.TransactionId)
+  EmitIndication(@protocol.Message)
 } derive(Eq, @debug.Debug)
 
 pub struct Engine {

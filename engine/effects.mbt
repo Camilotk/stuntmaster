@@ -46,4 +46,7 @@ pub(all) enum Effect {
   EmitProtocolError(@protocol.TransactionId, ProtocolErrorReason)
   /// The transaction exhausted its retransmission budget with no response.
   EmitTimeout(@protocol.TransactionId)
+  /// An indication arrived (any method). Indications belong to no
+  /// transaction; `message` is the full decoded indication.
+  EmitIndication(@protocol.Message)
 } derive(Eq, @debug.Debug)

@@ -99,6 +99,8 @@ fn Engine::handle_message_received(
   match @protocol.decode_message(bytes[:]) {
     Err(_) => []
     Ok(message) if !fingerprint_acceptable(message, bytes) => []
+    Ok(message) if message.header().message_class() == @protocol.Indication =>
+      indication_effects(message)
     Ok(message) =>
       match correlate(self.transactions, message) {
         Err(_) => []
