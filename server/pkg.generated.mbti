@@ -48,11 +48,11 @@ pub struct LongTermAuthentication {
   password_algorithms : @protocol.PasswordAlgorithms?
   username_anonymity : Bool
   usernames : Array[String]
-  issue_nonce : () -> String
-  nonce_is_fresh : (@protocol.WireText) -> Bool
+  issue_nonce : (@protocol.TransportAddress) -> String
+  nonce_is_fresh : (@protocol.WireText, @protocol.TransportAddress) -> Bool
   lookup_password : (String) -> String?
 }
-pub fn LongTermAuthentication::new(String, () -> String, (@protocol.WireText) -> Bool, (String) -> String?, password_algorithms? : @protocol.PasswordAlgorithms, usernames? : Array[String]) -> Self
+pub fn LongTermAuthentication::new(String, (@protocol.TransportAddress) -> String, (@protocol.WireText, @protocol.TransportAddress) -> Bool, (String) -> String?, password_algorithms? : @protocol.PasswordAlgorithms, usernames? : Array[String]) -> Self
 
 pub struct ServerConfig {
   software : @protocol.WireText?

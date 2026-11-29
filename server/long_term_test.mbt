@@ -5,7 +5,7 @@ fn long_term_auth(
   usernames : Array[String],
 ) -> @server.LongTermAuthentication {
   let counter = @ref.Ref::Ref(0)
-  let issue = fn() {
+  let issue = fn(_source : @protocol.TransportAddress) {
     counter.val = counter.val + 1
     "nonce-\{counter.val}"
   }
@@ -21,7 +21,7 @@ fn long_term_auth(
       @server.LongTermAuthentication::new(
         "example.org",
         issue,
-        fn(_) { fresh },
+        fn(_, _) { fresh },
         lookup,
         password_algorithms=list,
         usernames~,
@@ -30,7 +30,7 @@ fn long_term_auth(
       @server.LongTermAuthentication::new(
         "example.org",
         issue,
-        fn(_) { fresh },
+        fn(_, _) { fresh },
         lookup,
         usernames~,
       )
