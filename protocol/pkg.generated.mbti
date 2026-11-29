@@ -136,6 +136,8 @@ pub let error_unknown_attribute : UInt
 
 pub let header_size : Int
 
+pub fn identify_user(Message, StringView, ArrayView[String]) -> Result[String, UserIdentificationError]
+
 pub fn is_comprehension_required(UInt) -> Bool
 
 pub let magic_cookie : UInt
@@ -443,6 +445,13 @@ pub struct UnknownAttributes {
 } derive(Eq, @debug.Debug)
 pub fn UnknownAttributes::new(ArrayView[UInt]) -> Result[Self, EncodeError]
 pub fn UnknownAttributes::values(Self) -> ReadOnlyArray[UInt]
+
+pub(all) enum UserIdentificationError {
+  MissingUserIdentity
+  ConflictingUserIdentity
+  InvalidUserIdentity(AttributeValueError)
+  UnknownUser
+} derive(Eq, @debug.Debug)
 
 pub struct Userhash {
   bytes : Bytes
