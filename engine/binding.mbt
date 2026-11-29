@@ -87,12 +87,15 @@ pub fn start_binding(
 /// when `transaction` carries a credential (`authenticated_binding.mbt`'s
 /// `verify_response_integrity`): a forged response must not be able to
 /// complete, fail, or otherwise disturb an authenticated transaction.
+/// A message carrying a FINGERPRINT that does not verify is dropped before
+/// correlation (`fingerprint_acceptable`).
 fn Engine::handle_message_received(
   self : Engine,
   bytes : Bytes,
 ) -> Array[Effect] {
   match @protocol.decode_message(bytes[:]) {
     Err(_) => []
+    Ok(message) if !fingerprint_acceptable(message, bytes) => []
     Ok(message) =>
       match correlate(self.transactions, message) {
         Err(_) => []
@@ -103,6 +106,17 @@ fn Engine::handle_message_received(
             binding_response_effects(transaction, message)
           }
       }
+  }
+}
+
+///|
+/// RFC 8489 §7.3: a FINGERPRINT, when present, must verify — a mismatch
+/// means the datagram is corrupted or belongs to a multiplexed protocol, so
+/// it must not touch any transaction. An absent FINGERPRINT is accepted.
+fn fingerprint_acceptable(message : @protocol.Message, bytes : Bytes) -> Bool {
+  match message.find_attribute(@protocol.attribute_fingerprint) {
+    None => true
+    Some(_) => @protocol.verify_fingerprint(bytes[:]) is Ok(_)
   }
 }
 
