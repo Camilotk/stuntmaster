@@ -100,7 +100,8 @@ pub fn start_binding(
 /// responses RFC 8489 §9.2.5 says to discard (`long_term_response_ignored`). A verified response carrying
 /// unknown comprehension-required attributes fails the transaction
 /// (RFC 8489 §6.3.3/§6.3.4), success or error alike, without attempting a
-/// challenge retry; "known" means every RFC 8489 attribute type.
+/// challenge retry; "known" means every RFC 8489 attribute type plus those
+/// the engine was created with (`Engine::new`).
 fn Engine::handle_message_received(
   self : Engine,
   bytes : Bytes,
@@ -114,7 +115,7 @@ fn Engine::handle_message_received(
   if !fingerprint_acceptable(message, bytes) {
     []
   } else if message.header().message_class() == @protocol.Indication {
-    indication_effects(message)
+    indication_effects(message, self.known_attributes)
   } else {
     match correlate(self.transactions, message) {
       Err(_) => []
@@ -126,9 +127,7 @@ fn Engine::handle_message_received(
             ) => []
           integrity =>
             match
-              message.unknown_comprehension_required(
-                @protocol.rfc8489_attribute_types[:],
-              ) {
+              message.unknown_comprehension_required(self.known_attributes) {
               [] =>
                 binding_response_effects(
                   transaction,

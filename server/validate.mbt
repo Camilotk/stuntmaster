@@ -48,12 +48,16 @@ pub let supported_methods : ReadOnlyArray[@protocol.Method] = ReadOnlyArray::fro
 /// Classifies `datagram` per RFC 8489 §6.3: undecodable messages, responses,
 /// unsupported methods and bad FINGERPRINTs are discarded; a request with
 /// unknown comprehension-required attributes must be answered with 420; an
-/// indication with them is discarded. Every RFC 8489 attribute type counts
-/// as understood. FINGERPRINT is checked only when present — a server may
+/// indication with them is discarded. Supported methods and understood
+/// attribute types are RFC 8489's plus those `config` declares
+/// (`ServerConfig::new`'s `additional_*`). FINGERPRINT is checked only when present — a server may
 /// use it but must not require it (§12). The returned message is the
 /// processing view (`Message::processing_view`): attributes after the
 /// integrity attribute, other than the §9 exceptions, are already gone.
-pub fn classify_inbound(datagram : BytesView) -> Inbound {
+pub fn classify_inbound(
+  datagram : BytesView,
+  config? : ServerConfig = ServerConfig::new(),
+) -> Inbound {
   let message = match @protocol.decode_message(datagram) {
     // RFC 8489 §9: attributes after the integrity attribute are ignored,
     // so classification and all later processing use the processing view.
@@ -66,16 +70,14 @@ pub fn classify_inbound(datagram : BytesView) -> Inbound {
       return Ignore(UnexpectedResponse)
     _ => ()
   }
-  if !supported_methods.contains(header.stun_method()) {
+  if !config.methods.contains(header.stun_method()) {
     return Ignore(UnsupportedMethod(header.stun_method()))
   }
   if message.find_attribute(@protocol.attribute_fingerprint) is Some(_) &&
     @protocol.verify_fingerprint(datagram) is Err(_) {
     return Ignore(BadFingerprint)
   }
-  let unknown = message.unknown_comprehension_required(
-    @protocol.rfc8489_attribute_types[:],
-  )
+  let unknown = message.unknown_comprehension_required(config.known_attributes)
   match (header.message_class(), unknown) {
     (@protocol.Request, []) => ProcessRequest(message)
     (@protocol.Request, _) => RejectUnknownAttributes(message, unknown)

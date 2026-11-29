@@ -17,16 +17,45 @@ pub(all) enum FingerprintPolicy {
 pub struct ServerConfig {
   software : @protocol.WireText?
   fingerprint : FingerprintPolicy
+  /// Methods beyond Binding that `classify_inbound` accepts (RFC 8489 §6.3:
+  /// "the method value is a supported method").
+  priv methods : Array[@protocol.Method]
+  /// Comprehension-required attribute types this server understands: RFC
+  /// 8489's plus the usage's.
+  priv known_attributes : Array[UInt]
 } derive(Eq, @debug.Debug)
 
 ///|
 /// `software` becomes the SOFTWARE attribute on every response (§6.3.1.1
 /// says the server SHOULD add one).
+///
+/// `additional_methods` and `additional_known_attributes` declare what a
+/// usage adds to RFC 8489 (e.g. TURN's methods and attributes); they extend
+/// the RFC 8489 sets and can never remove from them. The `process_*`
+/// functions here still answer Binding only: a request for another
+/// declared method is classified (`classify_inbound`) for the caller's own
+/// handler and dropped by them.
 pub fn ServerConfig::new(
   software? : @protocol.WireText,
   fingerprint? : FingerprintPolicy = MirrorRequest,
+  additional_methods? : ArrayView[@protocol.Method] = [],
+  additional_known_attributes? : ArrayView[UInt] = [],
 ) -> ServerConfig {
-  ServerConfig::{ software, fingerprint }
+  let methods : Array[@protocol.Method] = []
+  for stun_method in supported_methods {
+    methods.push(stun_method)
+  }
+  for stun_method in additional_methods {
+    methods.push(stun_method)
+  }
+  let known_attributes : Array[UInt] = []
+  for attribute_type in @protocol.rfc8489_attribute_types {
+    known_attributes.push(attribute_type)
+  }
+  for attribute_type in additional_known_attributes {
+    known_attributes.push(attribute_type)
+  }
+  ServerConfig::{ software, fingerprint, methods, known_attributes }
 }
 
 ///|
@@ -95,11 +124,17 @@ fn accept_request(
   datagram : BytesView,
   config : ServerConfig,
 ) -> Result[(@protocol.Message, Array[UInt]), ServerOutcome] {
-  let (request, unknown) = match classify_inbound(datagram) {
+  let (request, unknown) = match classify_inbound(datagram, config~) {
     Ignore(reason) => return Err(Drop(reason))
     ProcessIndication(_) => return Err(Drop(IndicationReceived))
     ProcessRequest(request) => (request, [])
     RejectUnknownAttributes(request, unknown) => (request, unknown)
+  }
+  // These processors answer Binding only. Another method the config
+  // declares is for the caller's own handler (see `classify_inbound`).
+  let stun_method = request.header().stun_method()
+  if stun_method != @protocol.Binding {
+    return Err(Drop(UnsupportedMethod(stun_method)))
   }
   if has_malformed_attribute(request) {
     Err(bad_request(request, config))

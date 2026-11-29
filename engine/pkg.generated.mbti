@@ -85,9 +85,10 @@ pub(all) enum Effect {
 
 pub struct Engine {
   transactions : TransactionMap
+  // private fields
 }
 pub fn Engine::handle(Self, Event) -> Array[Effect]
-pub fn Engine::new() -> Self
+pub fn Engine::new(additional_known_attributes? : ArrayView[UInt]) -> Self
 pub fn Engine::transactions(Self) -> TransactionMap
 
 pub(all) enum Event {

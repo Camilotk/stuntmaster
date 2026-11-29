@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub fn classify_inbound(BytesView) -> Inbound
+pub fn classify_inbound(BytesView, config? : ServerConfig) -> Inbound
 
 pub fn process_binding_request(BytesView, @protocol.TransportAddress, ServerConfig) -> ServerOutcome
 
@@ -57,9 +57,10 @@ pub fn LongTermAuthentication::new(String, (@protocol.TransportAddress) -> Strin
 pub struct ServerConfig {
   software : @protocol.WireText?
   fingerprint : FingerprintPolicy
+  // private fields
 } derive(Eq, @debug.Debug)
 pub fn ServerConfig::fingerprint(Self) -> FingerprintPolicy
-pub fn ServerConfig::new(software? : @protocol.WireText, fingerprint? : FingerprintPolicy) -> Self
+pub fn ServerConfig::new(software? : @protocol.WireText, fingerprint? : FingerprintPolicy, additional_methods? : ArrayView[@protocol.Method], additional_known_attributes? : ArrayView[UInt]) -> Self
 pub fn ServerConfig::software(Self) -> @protocol.WireText?
 
 pub(all) enum ServerOutcome {

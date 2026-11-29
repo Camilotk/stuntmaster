@@ -25,9 +25,11 @@ pub fn send_binding_indication(
 /// without touching a transaction; one carrying unknown
 /// comprehension-required attributes is discarded (RFC 8489 §6.3.2), as
 /// is anything that fails `fingerprint_acceptable` upstream.
-fn indication_effects(message : @protocol.Message) -> Array[Effect] {
-  match
-    message.unknown_comprehension_required(@protocol.rfc8489_attribute_types[:]) {
+fn indication_effects(
+  message : @protocol.Message,
+  known_attributes : Array[UInt],
+) -> Array[Effect] {
+  match message.unknown_comprehension_required(known_attributes) {
     [] => [EmitIndication(message)]
     _ => []
   }
