@@ -60,6 +60,10 @@ Surfaced empirically while building `engine`; not written down anywhere else, so
 - `@ref.Ref::new(x)` is deprecated — construct with `@ref.Ref::Ref(x)`.
 - `Option::is_empty()` is deprecated for a `None`/`Some` check — use `x is None` / `x is Some(_)`.
 - `Array` has no `+`/`op_add` operator; concatenate with `.add(...)` (e.g. `cancel_effects.add(more_effects)`).
+- `StringView::to_string()` and `ArrayView::to_array()` are deprecated — use `.to_owned()`.
+- `opaque` is a reserved word (warning 0035, fatal under `--deny-warn`); don't use it as an identifier, even for a test helper.
+- `Option::unwrap()`/`Result::unwrap()` panic rather than raise, so a helper whose only failure path is `unwrap` must not be declared `raise` (unused-error-type warning).
+- `.mbt` test files that use `@ref`, `@bench`, etc. need that core package in the `for "test"` import block of `moon.pkg`; implicit use is a deprecation error.
 - `Array::retain(self, (T) -> Bool raise?) -> Unit` mutates in place — this is how `TransactionMap::remove` works without rebuilding the array.
 - `Map[K, V]` (the builtin hash map) requires `K : Hash`; you cannot add a `Hash` impl for a type unless either the trait or the type is defined in your own package (MoonBit's orphan rule) — this is why `engine/transaction_map.mbt` uses a linear-scan `Array` instead of a `Map` keyed on `protocol.TransactionId`.
 - A same-package `fn`/`enum` variant (no `pub`) is visible unqualified from every other file in that package, but a *different* package — including a package's own blackbox `*_test.mbt` files, which compile as a separate test package — must qualify every reference with `@<alias>.`, even for a bare enum variant used as a value (e.g. `@protocol.Request`, not `Request`).
