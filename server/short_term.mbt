@@ -16,35 +16,66 @@
 ///   signed with the algorithm that authenticated the request and never
 ///   carry USERNAME.
 ///
-/// Indications and everything `classify_inbound` ignores send nothing.
+/// Indications, everything `classify_inbound` ignores, and methods other
+/// than Binding send nothing. Built on `admit_short_term_request`.
 pub fn process_short_term_binding_request(
   datagram : BytesView,
   source : @protocol.TransportAddress,
   config : ServerConfig,
   lookup_password : (String) -> Bytes?,
 ) -> ServerOutcome {
-  let (request, unknown) = match accept_request(datagram, config) {
-    Ok(value) => value
-    Err(outcome) => return outcome
+  match
+    admit_short_term_request(datagram, config.binding_only(), lookup_password) {
+    Answered(outcome) => outcome
+    // A Binding indication needs no processing (§6.3.2).
+    Indication(_) => Drop(IndicationReceived)
+    Admitted(request) => request.respond_binding_success(source, config)
   }
-  let has_integrity = request.find_attribute(
+}
+
+///|
+/// Admits one inbound request of any method `config` supports under the
+/// short-term credential mechanism (RFC 8489 §9.1.3), with the checks and
+/// error responses `process_short_term_binding_request` documents.
+/// `Admitted` carries the authenticated request; reply through it so the
+/// response is signed with the integrity algorithm that authenticated it.
+pub fn admit_short_term_request(
+  datagram : BytesView,
+  config : ServerConfig,
+  lookup_password : (String) -> Bytes?,
+) -> Admission {
+  // §9.1.3 applies the same checks to requests and indications; a request
+  // that fails gets 400/401, an indication is silently discarded.
+  let (message, unknown, indication) = match accept_request(datagram, config) {
+    Ok(RequestIntake(request, unknown)) => (request, unknown, false)
+    Ok(IndicationIntake(message)) => (message, [], true)
+    Err(outcome) => return Answered(outcome)
+  }
+  let refuse = fn(outcome : ServerOutcome) -> Admission {
+    if indication {
+      Answered(Drop(UnauthenticatedIndication))
+    } else {
+      Answered(outcome)
+    }
+  }
+  let has_integrity = message.find_attribute(
       @protocol.attribute_message_integrity,
     )
     is Some(_) ||
-    request.find_attribute(@protocol.attribute_message_integrity_sha256)
+    message.find_attribute(@protocol.attribute_message_integrity_sha256)
     is Some(_)
   let username_frame = match
-    request.find_attribute(@protocol.attribute_username) {
+    message.find_attribute(@protocol.attribute_username) {
     Some(frame) if has_integrity => frame
-    _ => return bad_request(request, config)
+    _ => return refuse(bad_request(message, config))
   }
   let username = match decode_username(username_frame) {
     Some(value) => value
-    None => return bad_request(request, config)
+    None => return refuse(bad_request(message, config))
   }
   let credential = match lookup_password(username) {
     Some(password) => @protocol.ShortTermCredential::new(password[:])
-    None => return unauthenticated(request, config, [])
+    None => return refuse(unauthenticated(message, config, []))
   }
   let signer = match credential.verify_preferred_message_integrity(datagram) {
     Ok(verified) =>
@@ -52,17 +83,13 @@ pub fn process_short_term_binding_request(
         @protocol.Sha256 => ShortTermSha256(credential)
         @protocol.LegacySha1 => ShortTermSha1(credential)
       }
-    Err(_) => return unauthenticated(request, config, [])
+    Err(_) => return refuse(unauthenticated(message, config, []))
   }
-  if unknown.length() > 0 {
-    return unknown_attributes_response(request, unknown, config, signer)
+  if indication {
+    Indication(message)
+  } else {
+    admitted_or_unknown(message, unknown, config, signer, Some(username))
   }
-  let built = @protocol.build_binding_success_response(
-    request.header().transaction_id(),
-    source,
-    software_attributes(config),
-  )
-  finish_response(request, built, config, signer)
 }
 
 ///|

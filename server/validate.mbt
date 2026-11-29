@@ -35,6 +35,13 @@ pub(all) enum IgnoreReason {
   IndicationReceived
   /// No response, not even a 500, could be encoded.
   ResponseEncodingFailed
+  /// An indication failed the short-term credential checks and is silently
+  /// discarded (RFC 8489 §9.1.3).
+  UnauthenticatedIndication
+  /// A usage handler passed an attribute the server adds itself (USERNAME,
+  /// USERHASH, MESSAGE-INTEGRITY(-SHA256), FINGERPRINT) to
+  /// `AdmittedRequest::respond_success`/`respond_error`; nothing is sent.
+  ReservedResponseAttribute(UInt)
 } derive(Eq, @debug.Debug)
 
 ///|

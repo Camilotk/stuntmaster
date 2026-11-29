@@ -7,6 +7,12 @@ import {
 }
 
 // Values
+pub fn admit_long_term_request(BytesView, @protocol.TransportAddress, ServerConfig, LongTermAuthentication) -> Admission
+
+pub fn admit_request(BytesView, ServerConfig) -> Admission
+
+pub fn admit_short_term_request(BytesView, ServerConfig, (String) -> Bytes?) -> Admission
+
 pub fn classify_inbound(BytesView, config? : ServerConfig) -> Inbound
 
 pub fn process_binding_request(BytesView, @protocol.TransportAddress, ServerConfig) -> ServerOutcome
@@ -20,6 +26,20 @@ pub let supported_methods : ReadOnlyArray[@protocol.Method]
 // Errors
 
 // Types and methods
+pub(all) enum Admission {
+  Admitted(AdmittedRequest)
+  Indication(@protocol.Message)
+  Answered(ServerOutcome)
+}
+
+pub struct AdmittedRequest {
+  // private fields
+}
+pub fn AdmittedRequest::request(Self) -> @protocol.Message
+pub fn AdmittedRequest::respond_error(Self, UInt, ArrayView[@protocol.AttributeFrame], ServerConfig, reason? : @protocol.WireText) -> ServerOutcome
+pub fn AdmittedRequest::respond_success(Self, ArrayView[@protocol.AttributeFrame], ServerConfig) -> ServerOutcome
+pub fn AdmittedRequest::username(Self) -> String?
+
 pub(all) enum FingerprintPolicy {
   NeverFingerprint
   MirrorRequest
@@ -34,6 +54,8 @@ pub(all) enum IgnoreReason {
   UnknownAttributesInIndication(Array[UInt])
   IndicationReceived
   ResponseEncodingFailed
+  UnauthenticatedIndication
+  ReservedResponseAttribute(UInt)
 } derive(Eq, @debug.Debug)
 
 pub(all) enum Inbound {

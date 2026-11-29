@@ -1,5 +1,6 @@
 ///|
-/// Long-term credential settings for `process_long_term_binding_request`
+/// Long-term credential settings for `admit_long_term_request` and
+/// `process_long_term_binding_request`
 /// (RFC 8489 §9.2). The server holds no credential store, clock or random
 /// source: every such dependency is a caller-supplied function.
 pub struct LongTermAuthentication {
@@ -163,9 +164,32 @@ pub fn process_long_term_binding_request(
   config : ServerConfig,
   auth : LongTermAuthentication,
 ) -> ServerOutcome {
+  match admit_long_term_request(datagram, source, config.binding_only(), auth) {
+    Answered(outcome) => outcome
+    // A Binding indication needs no processing (§6.3.2).
+    Indication(_) => Drop(IndicationReceived)
+    Admitted(request) => request.respond_binding_success(source, config)
+  }
+}
+
+///|
+/// Admits one inbound request of any method `config` supports under the
+/// long-term credential mechanism, with the checks, order and error
+/// responses `process_long_term_binding_request` documents (RFC 8489
+/// §9.2.4). `Admitted` carries the authenticated request and its username;
+/// reply through it so the response is signed per the processing mode.
+pub fn admit_long_term_request(
+  datagram : BytesView,
+  source : @protocol.TransportAddress,
+  config : ServerConfig,
+  auth : LongTermAuthentication,
+) -> Admission {
   let (request, unknown) = match accept_request(datagram, config) {
-    Ok(value) => value
-    Err(outcome) => return outcome
+    Ok(RequestIntake(request, unknown)) => (request, unknown)
+    // §9.2: "the long-term credential mechanism cannot be used to protect
+    // indications"; they pass through unauthenticated.
+    Ok(IndicationIntake(indication)) => return Indication(indication)
+    Err(outcome) => return Answered(outcome)
   }
   let has_integrity = request.find_attribute(
       @protocol.attribute_message_integrity,
@@ -174,13 +198,15 @@ pub fn process_long_term_binding_request(
     request.find_attribute(@protocol.attribute_message_integrity_sha256)
     is Some(_)
   if !has_integrity {
-    return challenge(
-      request,
-      config,
-      auth,
-      source,
-      @protocol.error_unauthenticated,
-      Unsigned,
+    return Answered(
+      challenge(
+        request,
+        config,
+        auth,
+        source,
+        @protocol.error_unauthenticated,
+        Unsigned,
+      ),
     )
   }
   let has_identity = request.find_attribute(@protocol.attribute_username)
@@ -190,16 +216,16 @@ pub fn process_long_term_binding_request(
     Some(frame) =>
       match @protocol.decode_text_attribute(frame) {
         Ok(@protocol.Nonce(text)) => text
-        _ => return bad_request(request, config)
+        _ => return Answered(bad_request(request, config))
       }
-    None => return bad_request(request, config)
+    None => return Answered(bad_request(request, config))
   }
   if !has_identity || request.find_attribute(@protocol.attribute_realm) is None {
-    return bad_request(request, config)
+    return Answered(bad_request(request, config))
   }
   let algorithm = match negotiated_algorithm(request, nonce, auth) {
     Ok(value) => value
-    Err(_) => return bad_request(request, config)
+    Err(_) => return Answered(bad_request(request, config))
   }
   let username = if request.find_attribute(@protocol.attribute_userhash)
     is Some(_) {
@@ -208,36 +234,40 @@ pub fn process_long_term_binding_request(
     match @protocol.identify_user(request, auth.realm, auth.usernames) {
       Ok(name) => name
       Err(@protocol.UnknownUser) =>
-        return challenge(
-          request,
-          config,
-          auth,
-          source,
-          @protocol.error_unauthenticated,
-          Unsigned,
+        return Answered(
+          challenge(
+            request,
+            config,
+            auth,
+            source,
+            @protocol.error_unauthenticated,
+            Unsigned,
+          ),
         )
-      Err(_) => return bad_request(request, config)
+      Err(_) => return Answered(bad_request(request, config))
     }
   } else {
     match request.find_attribute(@protocol.attribute_username) {
       Some(frame) =>
         match decode_username(frame) {
           Some(name) => name
-          None => return bad_request(request, config)
+          None => return Answered(bad_request(request, config))
         }
-      None => return bad_request(request, config)
+      None => return Answered(bad_request(request, config))
     }
   }
   let password = match (auth.lookup_password)(username) {
     Some(value) => value
     None =>
-      return challenge(
-        request,
-        config,
-        auth,
-        source,
-        @protocol.error_unauthenticated,
-        Unsigned,
+      return Answered(
+        challenge(
+          request,
+          config,
+          auth,
+          source,
+          @protocol.error_unauthenticated,
+          Unsigned,
+        ),
       )
   }
   let key = match algorithm {
@@ -256,7 +286,7 @@ pub fn process_long_term_binding_request(
           chosen,
         ) {
         Ok(value) => value
-        Err(_) => return bad_request(request, config)
+        Err(_) => return Answered(bad_request(request, config))
       }
   }
   // RFC 8489 §9.2.4: the processing mode decides the integrity. With a
@@ -273,29 +303,25 @@ pub fn process_long_term_binding_request(
     (true, Some(_)) => LongTermSha256(key)
     (true, None) => LongTermSha1(key)
     (false, _) =>
-      return challenge(
-        request,
-        config,
-        auth,
-        source,
-        @protocol.error_unauthenticated,
-        Unsigned,
+      return Answered(
+        challenge(
+          request,
+          config,
+          auth,
+          source,
+          @protocol.error_unauthenticated,
+          Unsigned,
+        ),
       )
   }
   if !auth.nonce_valid(nonce, source) {
-    return challenge(
-      request, config, auth, source, @protocol.error_stale_nonce, signer,
+    return Answered(
+      challenge(
+        request, config, auth, source, @protocol.error_stale_nonce, signer,
+      ),
     )
   }
-  if unknown.length() > 0 {
-    return unknown_attributes_response(request, unknown, config, signer)
-  }
-  let built = @protocol.build_binding_success_response(
-    request.header().transaction_id(),
-    source,
-    software_attributes(config),
-  )
-  finish_response(request, built, config, signer)
+  admitted_or_unknown(request, unknown, config, signer, Some(username))
 }
 
 ///|

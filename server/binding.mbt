@@ -31,10 +31,11 @@ pub struct ServerConfig {
 ///
 /// `additional_methods` and `additional_known_attributes` declare what a
 /// usage adds to RFC 8489 (e.g. TURN's methods and attributes); they extend
-/// the RFC 8489 sets and can never remove from them. The `process_*`
-/// functions here still answer Binding only: a request for another
-/// declared method is classified (`classify_inbound`) for the caller's own
-/// handler and dropped by them.
+/// the RFC 8489 sets and can never remove from them. The
+/// `process_*_binding_request` functions still answer Binding only and drop
+/// any other method; a usage's own handler admits those with
+/// `admit_request` / `admit_short_term_request` / `admit_long_term_request`
+/// and replies through the `AdmittedRequest`.
 pub fn ServerConfig::new(
   software? : @protocol.WireText,
   fingerprint? : FingerprintPolicy = MirrorRequest,
@@ -89,7 +90,9 @@ pub(all) enum ServerOutcome {
 ///   with 420 listing all of them in UNKNOWN-ATTRIBUTES.
 /// - A request whose known attributes have malformed values (see
 ///   `has_malformed_attribute`) is answered with 400.
-/// - Indications and every `Ignore` case of `classify_inbound` send nothing.
+/// - Indications, every `Ignore` case of `classify_inbound`, and requests
+///   for methods other than Binding (even ones `config` declares, which are
+///   for the caller's own handler via `admit_request`) send nothing.
 ///
 /// Responses keep the request's method and transaction id, carry SOFTWARE
 /// when configured and FINGERPRINT per `FingerprintPolicy`. If a response
@@ -99,48 +102,42 @@ pub fn process_binding_request(
   source : @protocol.TransportAddress,
   config : ServerConfig,
 ) -> ServerOutcome {
-  let (request, unknown) = match accept_request(datagram, config) {
-    Ok(value) => value
-    Err(outcome) => return outcome
+  match admit_request(datagram, config.binding_only()) {
+    Answered(outcome) => outcome
+    // A Binding indication needs no processing (§6.3.2).
+    Indication(_) => Drop(IndicationReceived)
+    Admitted(request) => request.respond_binding_success(source, config)
   }
-  if unknown.length() > 0 {
-    return unknown_attributes_response(request, unknown, config, Unsigned)
-  }
-  let built = @protocol.build_binding_success_response(
-    request.header().transaction_id(),
-    source,
-    software_attributes(config),
-  )
-  finish_response(request, built, config, Unsigned)
 }
 
 ///|
-/// The intake every `process_*` entry point shares: `classify_inbound`,
-/// then a 400 (Bad Request) for a request whose known attributes have
-/// malformed values. On success, returns the request plus its unknown
-/// comprehension-required attribute types (empty when none); `Err` holds
-/// the outcome to return as is.
+/// The intake every admission shares: `classify_inbound`, then a 400 (Bad
+/// Request) for a request whose known attributes have malformed values.
+/// `Err` holds the outcome to return as is.
 fn accept_request(
   datagram : BytesView,
   config : ServerConfig,
-) -> Result[(@protocol.Message, Array[UInt]), ServerOutcome] {
+) -> Result[Intake, ServerOutcome] {
   let (request, unknown) = match classify_inbound(datagram, config~) {
     Ignore(reason) => return Err(Drop(reason))
-    ProcessIndication(_) => return Err(Drop(IndicationReceived))
+    ProcessIndication(indication) => return Ok(IndicationIntake(indication))
     ProcessRequest(request) => (request, [])
     RejectUnknownAttributes(request, unknown) => (request, unknown)
-  }
-  // These processors answer Binding only. Another method the config
-  // declares is for the caller's own handler (see `classify_inbound`).
-  let stun_method = request.header().stun_method()
-  if stun_method != @protocol.Binding {
-    return Err(Drop(UnsupportedMethod(stun_method)))
   }
   if has_malformed_attribute(request) {
     Err(bad_request(request, config))
   } else {
-    Ok((request, unknown))
+    Ok(RequestIntake(request, unknown))
   }
+}
+
+///|
+/// What `accept_request` lets through: a request (with its unknown
+/// comprehension-required attribute types, answered after authentication)
+/// or an indication (never answered).
+priv enum Intake {
+  RequestIntake(@protocol.Message, Array[UInt])
+  IndicationIntake(@protocol.Message)
 }
 
 ///|
@@ -226,16 +223,54 @@ fn error_response(
   config : ServerConfig,
   signer : ResponseSigner,
 ) -> ServerOutcome {
-  let error_code = match @protocol.ErrorCode::standard(code) {
-    Ok(value) => value
-    Err(_) => return Drop(ResponseEncodingFailed)
+  match @protocol.ErrorCode::standard(code) {
+    Ok(error_code) =>
+      error_code_response(request, error_code, attributes, config, signer)
+    Err(_) => Drop(ResponseEncodingFailed)
   }
-  let built = @protocol.build_binding_error_response(
-    request.header().transaction_id(),
-    error_code,
-    attributes,
+}
+
+///|
+/// An error response carrying ERROR-CODE `error_code`, then `attributes`.
+fn error_code_response(
+  request : @protocol.Message,
+  error_code : @protocol.ErrorCode,
+  attributes : Array[@protocol.AttributeFrame],
+  config : ServerConfig,
+  signer : ResponseSigner,
+) -> ServerOutcome {
+  let error_frame = match @protocol.encode_error_code(error_code) {
+    Ok(frame) => frame
+    Err(_) => return server_error(request, config, signer)
+  }
+  let all = [error_frame]
+  all.append(attributes)
+  finish_response(
+    request,
+    build_response(request, @protocol.ErrorResponse, all),
+    config,
+    signer,
   )
-  finish_response(request, built, config, signer)
+}
+
+///|
+/// A response to `request`: same method and transaction id (RFC 8489
+/// §6.3.1.1, §5), class `message_class`, carrying `attributes`.
+fn build_response(
+  request : @protocol.Message,
+  message_class : @protocol.MessageClass,
+  attributes : ArrayView[@protocol.AttributeFrame],
+) -> @protocol.Message? {
+  match
+    @protocol.Message::new(
+      request.header().stun_method(),
+      message_class,
+      request.header().transaction_id(),
+      attributes,
+    ) {
+    Ok(message) => Some(message)
+    Err(_) => None
+  }
 }
 
 ///|
@@ -251,31 +286,30 @@ fn server_error(
     Ok(value) => value
     Err(_) => return Drop(ResponseEncodingFailed)
   }
-  match
-    @protocol.build_binding_error_response(
-      request.header().transaction_id(),
-      error_code,
-      [],
-    ) {
-    Ok(message) =>
+  let error_frame = match @protocol.encode_error_code(error_code) {
+    Ok(frame) => frame
+    Err(_) => return Drop(ResponseEncodingFailed)
+  }
+  match build_response(request, @protocol.ErrorResponse, [error_frame]) {
+    Some(message) =>
       match encode_response(request, message, config, signer) {
         Some(bytes) => Respond(bytes)
         None => Drop(ResponseEncodingFailed)
       }
-    Err(_) => Drop(ResponseEncodingFailed)
+    None => Drop(ResponseEncodingFailed)
   }
 }
 
 ///|
 fn finish_response(
   request : @protocol.Message,
-  built : Result[@protocol.Message, @protocol.BindingBuildError],
+  built : @protocol.Message?,
   config : ServerConfig,
   signer : ResponseSigner,
 ) -> ServerOutcome {
   match built {
-    Err(_) => server_error(request, config, signer)
-    Ok(message) =>
+    None => server_error(request, config, signer)
+    Some(message) =>
       match encode_response(request, message, config, signer) {
         Some(bytes) => Respond(bytes)
         None => server_error(request, config, signer)
