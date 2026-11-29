@@ -255,10 +255,27 @@ fn append_integrity_with_key(
 }
 
 ///|
+/// RFC 8489 §14.6: a MESSAGE-INTEGRITY-SHA256 value "must be the full 32
+/// bytes unless the STUN Usage explicitly specifies that truncation is
+/// allowed", and never shorter than 16. The caller's minimum is clamped to
+/// 16..32 and rounded up to a multiple of 4.
+fn effective_minimum_sha256_length(requested : Int) -> Int {
+  let clamped = if requested < 16 {
+    16
+  } else if requested > 32 {
+    32
+  } else {
+    requested
+  }
+  (clamped + 3) / 4 * 4
+}
+
+///|
 fn verify_integrity_with_key(
   input : BytesView,
   key : BytesView,
   algorithm : IntegrityAlgorithm,
+  minimum_sha256_length : Int,
 ) -> Result[Int, AuthenticationError] {
   let body_end = match authentication_body_end(input) {
     Ok(value) => value
@@ -289,6 +306,12 @@ fn verify_integrity_with_key(
       }
       if !algorithm.accepts_value_length(frame.value.length()) {
         return Err(algorithm.length_error())
+      }
+      // RFC 8489 §14.6: truncation only where the usage allows it.
+      if algorithm is HmacSha256 &&
+        frame.value.length() <
+        effective_minimum_sha256_length(minimum_sha256_length) {
+        return Err(InvalidSha256IntegrityLength)
       }
       integrity_offset = offset
       integrity_length = frame.value.length()
@@ -342,7 +365,7 @@ pub fn ShortTermCredential::verify_message_integrity(
   self : ShortTermCredential,
   input : BytesView,
 ) -> Result[Unit, AuthenticationError] {
-  match verify_integrity_with_key(input, self.key[:], HmacSha1) {
+  match verify_integrity_with_key(input, self.key[:], HmacSha1, 32) {
     Ok(_) => Ok(())
     Err(error) => Err(error)
   }
@@ -365,7 +388,7 @@ pub fn LongTermCredentialKey::verify_message_integrity(
   self : LongTermCredentialKey,
   input : BytesView,
 ) -> Result[Unit, AuthenticationError] {
-  match verify_integrity_with_key(input, self.bytes[:], HmacSha1) {
+  match verify_integrity_with_key(input, self.bytes[:], HmacSha1, 32) {
     Ok(_) => Ok(())
     Err(error) => Err(error)
   }
@@ -381,12 +404,23 @@ pub fn ShortTermCredential::append_message_integrity_sha256(
 }
 
 ///|
-/// Verifies full-length MESSAGE-INTEGRITY-SHA256; later attributes remain unauthenticated.
+/// Verifies MESSAGE-INTEGRITY-SHA256; later attributes remain unauthenticated.
+///
+/// The value must be the full 32 bytes unless `minimum_sha256_length` allows
+/// a truncated one (16–28, multiple of 4) — RFC 8489 §14.6 permits truncation
+/// only when the usage says so. The minimum is clamped to 16..32.
 pub fn ShortTermCredential::verify_message_integrity_sha256(
   self : ShortTermCredential,
   input : BytesView,
+  minimum_sha256_length? : Int = 32,
 ) -> Result[Unit, AuthenticationError] {
-  match verify_integrity_with_key(input, self.key[:], HmacSha256) {
+  match
+    verify_integrity_with_key(
+      input,
+      self.key[:],
+      HmacSha256,
+      minimum_sha256_length,
+    ) {
     Ok(_) => Ok(())
     Err(error) => Err(error)
   }
@@ -402,12 +436,23 @@ pub fn LongTermCredentialKey::append_message_integrity_sha256(
 }
 
 ///|
-/// Verifies full-length MESSAGE-INTEGRITY-SHA256; later attributes remain unauthenticated.
+/// Verifies MESSAGE-INTEGRITY-SHA256; later attributes remain unauthenticated.
+///
+/// The value must be the full 32 bytes unless `minimum_sha256_length` allows
+/// a truncated one (16–28, multiple of 4) — RFC 8489 §14.6 permits truncation
+/// only when the usage says so. The minimum is clamped to 16..32.
 pub fn LongTermCredentialKey::verify_message_integrity_sha256(
   self : LongTermCredentialKey,
   input : BytesView,
+  minimum_sha256_length? : Int = 32,
 ) -> Result[Unit, AuthenticationError] {
-  match verify_integrity_with_key(input, self.bytes[:], HmacSha256) {
+  match
+    verify_integrity_with_key(
+      input,
+      self.bytes[:],
+      HmacSha256,
+      minimum_sha256_length,
+    ) {
     Ok(_) => Ok(())
     Err(error) => Err(error)
   }
@@ -417,6 +462,7 @@ pub fn LongTermCredentialKey::verify_message_integrity_sha256(
 fn verify_preferred_integrity_with_key(
   input : BytesView,
   key : BytesView,
+  minimum_sha256_length : Int,
 ) -> Result[VerifiedMessageIntegrity, AuthenticationError] {
   let body_end = match authentication_body_end(input) {
     Ok(value) => value
@@ -447,7 +493,7 @@ fn verify_preferred_integrity_with_key(
     return Err(MissingMessageIntegrity)
   }
   let authenticated_attribute_count = match
-    verify_integrity_with_key(input, key, algorithm) {
+    verify_integrity_with_key(input, key, algorithm, minimum_sha256_length) {
     Ok(value) => value
     Err(error) => return Err(error)
   }
@@ -461,20 +507,32 @@ fn verify_preferred_integrity_with_key(
 /// Verifies SHA-256 when present, otherwise legacy SHA-1, and reports the authenticated boundary.
 ///
 /// A present invalid SHA-256 attribute is never downgraded to SHA-1.
+/// `minimum_sha256_length` (default 32, the full value) is the shortest
+/// MESSAGE-INTEGRITY-SHA256 accepted; pass 16–28 only where the usage
+/// allows truncation (RFC 8489 §14.6). It is clamped to 16..32.
 pub fn ShortTermCredential::verify_preferred_message_integrity(
   self : ShortTermCredential,
   input : BytesView,
+  minimum_sha256_length? : Int = 32,
 ) -> Result[VerifiedMessageIntegrity, AuthenticationError] {
-  verify_preferred_integrity_with_key(input, self.key[:])
+  verify_preferred_integrity_with_key(input, self.key[:], minimum_sha256_length)
 }
 
 ///|
 /// Verifies SHA-256 when present, otherwise legacy SHA-1, and reports the authenticated boundary.
 ///
 /// A present invalid SHA-256 attribute is never downgraded to SHA-1.
+/// `minimum_sha256_length` (default 32, the full value) is the shortest
+/// MESSAGE-INTEGRITY-SHA256 accepted; pass 16–28 only where the usage
+/// allows truncation (RFC 8489 §14.6). It is clamped to 16..32.
 pub fn LongTermCredentialKey::verify_preferred_message_integrity(
   self : LongTermCredentialKey,
   input : BytesView,
+  minimum_sha256_length? : Int = 32,
 ) -> Result[VerifiedMessageIntegrity, AuthenticationError] {
-  verify_preferred_integrity_with_key(input, self.bytes[:])
+  verify_preferred_integrity_with_key(
+    input,
+    self.bytes[:],
+    minimum_sha256_length,
+  )
 }

@@ -37,16 +37,19 @@ fn flip_bit(bytes : Bytes, index : Int) -> Bytes {
 }
 
 ///|
-test "truncated MESSAGE-INTEGRITY-SHA256 verifies at every legal length" {
+test "truncated MESSAGE-INTEGRITY-SHA256 verifies at every legal length when allowed" {
   let credential = ShortTermCredential::new(b"key"[:])
   for length in [16, 20, 24, 28, 32] {
     let message = build_truncated_sha256_request(b"key"[:], length)
     @test.assert_eq(
-      credential.verify_message_integrity_sha256(message[:]),
+      credential.verify_message_integrity_sha256(
+        message[:],
+        minimum_sha256_length=16,
+      ),
       Ok(()),
     )
     let verified = credential
-      .verify_preferred_message_integrity(message[:])
+      .verify_preferred_message_integrity(message[:], minimum_sha256_length=16)
       .unwrap()
     @test.assert_eq(verified.algorithm(), Sha256)
     @test.assert_eq(verified.authenticated_attribute_count(), 1)
@@ -76,19 +79,24 @@ test "tampering fails at every truncated length" {
     let message = build_truncated_sha256_request(b"key"[:], length)
     // Byte 20 is the first byte of the covered SOFTWARE attribute.
     @test.assert_eq(
-      credential.verify_message_integrity_sha256(flip_bit(message, 20)[:]),
+      credential.verify_message_integrity_sha256(
+        flip_bit(message, 20)[:],
+        minimum_sha256_length=16,
+      ),
       Err(AuthenticationFailed),
     )
     // Last byte of the truncated HMAC itself.
     @test.assert_eq(
       credential.verify_message_integrity_sha256(
         flip_bit(message, message.length() - 1)[:],
+        minimum_sha256_length=16,
       ),
       Err(AuthenticationFailed),
     )
     @test.assert_eq(
       ShortTermCredential::new(b"kez"[:]).verify_message_integrity_sha256(
         message[:],
+        minimum_sha256_length=16,
       ),
       Err(AuthenticationFailed),
     )

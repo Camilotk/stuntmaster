@@ -110,11 +110,17 @@ test "short-term key verifies independent SHA-256 vectors at every length" {
   for entry in independent_short_term_vectors() {
     let (_, vector) = entry
     @test.assert_eq(
-      credential.verify_message_integrity_sha256(vector[:]),
+      credential.verify_message_integrity_sha256(
+        vector[:],
+        minimum_sha256_length=16,
+      ),
       Ok(()),
     )
     assert_true(
-      credential.verify_message_integrity_sha256(flip_covered_byte(vector)[:])
+      credential.verify_message_integrity_sha256(
+        flip_covered_byte(vector)[:],
+        minimum_sha256_length=16,
+      )
       is Err(_),
     )
   }
@@ -134,9 +140,15 @@ test "long-term MD5 key verifies independent SHA-256 vectors at every length" {
   @test.assert_eq(key.bytes(), independent_long_term_md5_key()[:])
   for entry in independent_long_term_md5_vectors() {
     let (_, vector) = entry
-    @test.assert_eq(key.verify_message_integrity_sha256(vector[:]), Ok(()))
+    @test.assert_eq(
+      key.verify_message_integrity_sha256(vector[:], minimum_sha256_length=16),
+      Ok(()),
+    )
     assert_true(
-      key.verify_message_integrity_sha256(flip_covered_byte(vector)[:])
+      key.verify_message_integrity_sha256(
+        flip_covered_byte(vector)[:],
+        minimum_sha256_length=16,
+      )
       is Err(_),
     )
   }
@@ -157,7 +169,10 @@ test "long-term SHA-256 key verifies independent SHA-256 vectors at every length
   @test.assert_eq(key.bytes(), independent_long_term_sha256_key()[:])
   for entry in independent_long_term_sha256_vectors() {
     let (length, vector) = entry
-    @test.assert_eq(key.verify_message_integrity_sha256(vector[:]), Ok(()))
+    @test.assert_eq(
+      key.verify_message_integrity_sha256(vector[:], minimum_sha256_length=16),
+      Ok(()),
+    )
     @test.assert_eq(
       @protocol.decode_message(vector[:])
       .unwrap()
@@ -171,5 +186,71 @@ test "long-term SHA-256 key verifies independent SHA-256 vectors at every length
   @test.assert_eq(
     key.append_message_integrity_sha256(independent_unsigned_request()[:]),
     Ok(independent_long_term_sha256_vectors()[0].1),
+  )
+}
+
+///|
+test "truncated MESSAGE-INTEGRITY-SHA256 is refused unless the usage allows it" {
+  // RFC 8489 §14.6: "The value must be the full 32 bytes unless the STUN
+  // Usage explicitly specifies that truncation is allowed."
+  let credential = @protocol.ShortTermCredential::new(
+    independent_short_term_key()[:],
+  )
+  for entry in independent_short_term_vectors() {
+    let (length, vector) = entry
+    let strict = credential.verify_message_integrity_sha256(vector[:])
+    if length == 32 {
+      @test.assert_eq(strict, Ok(()))
+    } else {
+      @test.assert_eq(strict, Err(@protocol.InvalidSha256IntegrityLength))
+    }
+    // "STUN Usages may specify a minimum length longer than 16 bytes."
+    let at_least_24 = credential.verify_message_integrity_sha256(
+      vector[:],
+      minimum_sha256_length=24,
+    )
+    @test.assert_eq(at_least_24 is Ok(_), length >= 24)
+    // The preferred verifier applies the same rule.
+    @test.assert_eq(
+      credential.verify_preferred_message_integrity(vector[:]) is Ok(_),
+      length == 32,
+    )
+    assert_true(
+      credential.verify_preferred_message_integrity(
+        vector[:],
+        minimum_sha256_length=16,
+      )
+      is Ok(_),
+    )
+  }
+}
+
+///|
+test "out-of-range minimum lengths are clamped to the RFC bounds" {
+  let credential = @protocol.ShortTermCredential::new(
+    independent_short_term_key()[:],
+  )
+  let shortest = independent_short_term_vectors()[1].1 // 16 bytes
+  // Below 16 behaves as 16; above 32 as 32; 18 rounds up to 20.
+  assert_true(
+    credential.verify_message_integrity_sha256(
+      shortest[:],
+      minimum_sha256_length=4,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    credential.verify_message_integrity_sha256(
+      independent_short_term_vectors()[0].1[:],
+      minimum_sha256_length=64,
+    )
+    is Ok(_),
+  )
+  assert_true(
+    credential.verify_message_integrity_sha256(
+      shortest[:],
+      minimum_sha256_length=18,
+    )
+    is Err(_),
   )
 }

@@ -333,8 +333,8 @@ pub fn LongTermCredentialKey::from_credentials(StringView, StringView, StringVie
 pub fn LongTermCredentialKey::from_credentials_with_algorithm(StringView, StringView, StringView, PasswordAlgorithm) -> Result[Self, AuthenticationError]
 pub fn LongTermCredentialKey::from_raw_credentials(StringView, StringView, StringView, algorithm? : PasswordAlgorithm) -> Result[Self, AuthenticationError]
 pub fn LongTermCredentialKey::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
-pub fn LongTermCredentialKey::verify_message_integrity_sha256(Self, BytesView) -> Result[Unit, AuthenticationError]
-pub fn LongTermCredentialKey::verify_preferred_message_integrity(Self, BytesView) -> Result[VerifiedMessageIntegrity, AuthenticationError]
+pub fn LongTermCredentialKey::verify_message_integrity_sha256(Self, BytesView, minimum_sha256_length? : Int) -> Result[Unit, AuthenticationError]
+pub fn LongTermCredentialKey::verify_preferred_message_integrity(Self, BytesView, minimum_sha256_length? : Int) -> Result[VerifiedMessageIntegrity, AuthenticationError]
 
 pub struct Message {
   header : Header
@@ -439,8 +439,8 @@ pub fn ShortTermCredential::new(BytesView) -> Self
 pub fn ShortTermCredential::sign(Self, BytesView) -> Bytes
 pub fn ShortTermCredential::verify(Self, BytesView, BytesView) -> Result[Unit, AuthenticationError]
 pub fn ShortTermCredential::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
-pub fn ShortTermCredential::verify_message_integrity_sha256(Self, BytesView) -> Result[Unit, AuthenticationError]
-pub fn ShortTermCredential::verify_preferred_message_integrity(Self, BytesView) -> Result[VerifiedMessageIntegrity, AuthenticationError]
+pub fn ShortTermCredential::verify_message_integrity_sha256(Self, BytesView, minimum_sha256_length? : Int) -> Result[Unit, AuthenticationError]
+pub fn ShortTermCredential::verify_preferred_message_integrity(Self, BytesView, minimum_sha256_length? : Int) -> Result[VerifiedMessageIntegrity, AuthenticationError]
 
 pub struct SrvRecord {
   priority : Int
