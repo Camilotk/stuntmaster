@@ -87,45 +87,53 @@ pub fn start_binding(
 /// when `transaction` carries a credential (`authenticated_binding.mbt`'s
 /// `verify_response_integrity`): a forged response must not be able to
 /// complete, fail, or otherwise disturb an authenticated transaction.
-/// A message carrying a FINGERPRINT that does not verify is dropped before
-/// correlation (`fingerprint_acceptable`). A verified response carrying
+/// Everything is decided on the message's processing view (RFC 8489 §9), so
+/// attributes appended after the integrity attribute have no effect, and
+/// `EmitSuccess`/`EmitIndication` carry that view. A message carrying a
+/// FINGERPRINT that does not verify is dropped before correlation
+/// (`fingerprint_acceptable`). A verified response carrying
 /// unknown comprehension-required attributes fails the transaction
-/// (RFC 8489 §7.3.3/§7.3.4), success or error alike, without attempting a
+/// (RFC 8489 §6.3.3/§6.3.4), success or error alike, without attempting a
 /// challenge retry; "known" means every RFC 8489 attribute type.
 fn Engine::handle_message_received(
   self : Engine,
   bytes : Bytes,
 ) -> Array[Effect] {
-  match @protocol.decode_message(bytes[:]) {
-    Err(_) => []
-    Ok(message) if !fingerprint_acceptable(message, bytes) => []
-    Ok(message) if message.header().message_class() == @protocol.Indication =>
-      indication_effects(message)
-    Ok(message) =>
-      match correlate(self.transactions, message) {
-        Err(_) => []
-        Ok(transaction) =>
-          if !verify_response_integrity(transaction, bytes) {
-            []
-          } else {
-            match
-              message.unknown_comprehension_required(
-                @protocol.rfc8489_attribute_types[:],
-              ) {
-              [] => binding_response_effects(transaction, message)
-              unknown =>
-                fail_transaction(
-                  transaction,
-                  UnknownComprehensionRequired(unknown),
-                )
-            }
+  let message = match @protocol.decode_message(bytes[:]) {
+    // RFC 8489 §9: attributes after the integrity attribute are ignored,
+    // so every decision below is taken on the processing view.
+    Ok(decoded) => decoded.processing_view()
+    Err(_) => return []
+  }
+  if !fingerprint_acceptable(message, bytes) {
+    []
+  } else if message.header().message_class() == @protocol.Indication {
+    indication_effects(message)
+  } else {
+    match correlate(self.transactions, message) {
+      Err(_) => []
+      Ok(transaction) =>
+        if !verify_response_integrity(transaction, bytes) {
+          []
+        } else {
+          match
+            message.unknown_comprehension_required(
+              @protocol.rfc8489_attribute_types[:],
+            ) {
+            [] => binding_response_effects(transaction, message)
+            unknown =>
+              fail_transaction(
+                transaction,
+                UnknownComprehensionRequired(unknown),
+              )
           }
-      }
+        }
+    }
   }
 }
 
 ///|
-/// RFC 8489 §7.3: a FINGERPRINT, when present, must verify — a mismatch
+/// RFC 8489 §6.3, §7: a FINGERPRINT, when present, must verify — a mismatch
 /// means the datagram is corrupted or belongs to a multiplexed protocol, so
 /// it must not touch any transaction. An absent FINGERPRINT is accepted.
 fn fingerprint_acceptable(message : @protocol.Message, bytes : Bytes) -> Bool {

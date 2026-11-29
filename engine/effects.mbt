@@ -38,8 +38,9 @@ pub(all) enum Effect {
   /// guard in `timer_guard.mbt` makes a late `TimerFired` for a cancelled
   /// timer a no-op regardless of whether the driver actually cancels it.
   CancelTimer(TimerId)
-  /// The transaction completed successfully; `message` is the full decoded
-  /// success response so callers can extract method-specific results (e.g.
+  /// The transaction completed successfully; `message` is the success
+  /// response's processing view (`Message::processing_view`, RFC 8489 §9),
+  /// from which callers extract method-specific results (e.g.
   /// `binding.mbt::extract_mapped_address`).
   EmitSuccess(@protocol.TransactionId, @protocol.Message)
   /// The transaction failed for a protocol-level reason.
@@ -47,6 +48,7 @@ pub(all) enum Effect {
   /// The transaction exhausted its retransmission budget with no response.
   EmitTimeout(@protocol.TransactionId)
   /// An indication arrived (any method). Indications belong to no
-  /// transaction; `message` is the full decoded indication.
+  /// transaction; `message` is the indication's processing view
+  /// (`Message::processing_view`, RFC 8489 §9).
   EmitIndication(@protocol.Message)
 } derive(Eq, @debug.Debug)

@@ -49,6 +49,63 @@ pub fn Message::find_attributes(
 }
 
 ///|
+/// The message as an agent must process it (RFC 8489 §9): "agents MUST
+/// ignore all attributes that follow MESSAGE-INTEGRITY, with the exception
+/// of the MESSAGE-INTEGRITY-SHA256 and FINGERPRINT attributes. Similarly,
+/// agents MUST ignore all attributes that follow the
+/// MESSAGE-INTEGRITY-SHA256 attribute if the MESSAGE-INTEGRITY attribute is
+/// not present, with the exception of the FINGERPRINT attribute."
+///
+/// Everything up to and including the first integrity attribute of either
+/// type is kept. After a MESSAGE-INTEGRITY, only MESSAGE-INTEGRITY-SHA256
+/// and FINGERPRINT remain; after a leading MESSAGE-INTEGRITY-SHA256, only
+/// FINGERPRINT remains. The header's body length is recomputed, so the
+/// view is a self-consistent message. Use it for every processing decision
+/// (lookups, unknown-attribute checks). Integrity and FINGERPRINT
+/// verification still run over the received bytes. `decode_message` itself
+/// keeps every attribute.
+pub fn Message::processing_view(self : Message) -> Message {
+  // The boundary is the *first* integrity attribute of either type. Picking
+  // MESSAGE-INTEGRITY whenever one exists anywhere would let an attacker
+  // append `[X, MESSAGE-INTEGRITY]` to a SHA-256-only message and bring X
+  // back into the view.
+  let kept : Array[AttributeFrame] = []
+  let mut boundary : UInt? = None
+  for attribute in self.attributes {
+    let attribute_type = attribute.attribute_type
+    match boundary {
+      None => {
+        kept.push(attribute)
+        if attribute_type == attribute_message_integrity ||
+          attribute_type == attribute_message_integrity_sha256 {
+          boundary = Some(attribute_type)
+        }
+      }
+      Some(boundary_type) =>
+        if attribute_type == attribute_fingerprint ||
+          (
+            boundary_type == attribute_message_integrity &&
+            attribute_type == attribute_message_integrity_sha256
+          ) {
+          kept.push(attribute)
+        }
+    }
+  }
+  if kept.length() == self.attributes.length() {
+    return self
+  }
+  let attributes = ReadOnlyArray::from_array(kept)
+  match encoded_body_length(attributes) {
+    Ok(body_length) =>
+      Message::{ header: Header::{ ..self.header, body_length, }, attributes }
+    // Unreachable: the kept frames are a subset of a message that already
+    // fit, so their total length fits too. Should it ever happen, still drop
+    // the ignored attributes (fail closed) rather than abort or return them.
+    Err(_) => Message::{ header: self.header, attributes }
+  }
+}
+
+///|
 fn encoded_body_length(
   attributes : ReadOnlyArray[AttributeFrame],
 ) -> Result[Int, EncodeError] {

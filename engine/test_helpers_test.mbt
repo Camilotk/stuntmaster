@@ -110,3 +110,53 @@ fn build_signed_challenge_response(
   )
   .unwrap()
 }
+
+///|
+/// Appends a raw attribute to an encoded message and fixes the header's
+/// length, without touching any integrity or fingerprint value — what an
+/// on-path attacker can do to a signed message.
+fn append_raw_attribute(
+  message : Bytes,
+  attribute_type : UInt,
+  value : Bytes,
+) -> Bytes {
+  let frame = @protocol.AttributeFrame::new(attribute_type, value[:]).unwrap()
+  let padded = (value.length() + 3) / 4 * 4
+  let output = FixedArray::make(message.length() + 4 + padded, b'\x00')
+  output.blit_from_bytes(0, message, 0, message.length())
+  let offset = message.length()
+  output[offset] = (frame.attribute_type() >> 8).to_byte()
+  output[offset + 1] = frame.attribute_type().to_byte()
+  output[offset + 2] = (value.length() >> 8).to_byte()
+  output[offset + 3] = value.length().to_byte()
+  output.blit_from_bytes(offset + 4, value, 0, value.length())
+  let body_length = output.length() - 20
+  output[2] = (body_length >> 8).to_byte()
+  output[3] = body_length.to_byte()
+  Bytes::from_array(output)
+}
+
+///|
+/// The RFC 5769 short-term password, shared by short-term tests.
+fn short_term_test_password() -> Bytes {
+  b"VOkJxbRl1RmTxUk/WvJxBt"
+}
+
+///|
+fn start_short_term_binding(engine : @engine.Engine) -> @protocol.TransactionId {
+  let (handle, _) = @engine.start_authenticated_binding(
+    engine,
+    @engine.sequential_transaction_id_source(0U),
+    loopback_destination(),
+    @engine.default_retransmission_policy,
+    @engine.ShortTermWithUsername("evtj:h6vY", short_term_test_password()),
+  ).unwrap()
+  handle.transaction_id()
+}
+
+///|
+fn sign_short_term(bytes : Bytes) -> Bytes {
+  @protocol.ShortTermCredential::new(short_term_test_password()[:])
+  .append_message_integrity_sha256(bytes[:])
+  .unwrap()
+}

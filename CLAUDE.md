@@ -83,6 +83,8 @@ Security-sensitive logic is split by concern and composed together rather than d
 
 `address.mbt` implements `MAPPED-ADDRESS`/`XOR-MAPPED-ADDRESS`/`ALTERNATE-SERVER` (IPv4 + IPv6), with XOR-ing against the magic cookie + transaction ID done in one shared `xor_ipv6_bytes` helper reused by encode and decode. `text_attribute.mbt` and `error_attribute.mbt` cover `USERNAME`/`REALM`/`NONCE`/`SOFTWARE` and `ERROR-CODE`/`UNKNOWN-ATTRIBUTES` respectively. `rfc5769_test.mbt` is the canonical proof the whole stack composes correctly — it decodes real RFC 5769 packets and round-trips integrity + fingerprint over them.
 
+`Message::processing_view` applies RFC 8489 §9: attributes after MESSAGE-INTEGRITY (other than MESSAGE-INTEGRITY-SHA256 and FINGERPRINT), or after a lone MESSAGE-INTEGRITY-SHA256 (other than FINGERPRINT), must be ignored. `engine` and `server` take this view immediately after `decode_message` and make every decision on it; integrity and FINGERPRINT verification still run over the raw bytes. Any new receive path must do the same.
+
 Generic decoding retains attribute values as *views* into the input buffer (no copy) and ignores bytes beyond the header's declared length. Generic encoding zero-pads and never recomputes an existing integrity/fingerprint attribute — callers must regenerate those through the security APIs after any mutation.
 
 ### `engine` package

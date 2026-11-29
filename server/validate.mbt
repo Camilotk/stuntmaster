@@ -3,7 +3,8 @@
 /// method-specific processing (RFC 8489 §6.3, §6.3.1, §6.3.2).
 pub(all) enum Inbound {
   /// A request for a supported method with no unknown
-  /// comprehension-required attributes; carries the decoded message.
+  /// comprehension-required attributes; carries the message's processing
+  /// view (`Message::processing_view`, RFC 8489 §9).
   ProcessRequest(@protocol.Message)
   /// An indication for a supported method that passed every check. It is
   /// never answered.
@@ -49,10 +50,14 @@ pub let supported_methods : ReadOnlyArray[@protocol.Method] = ReadOnlyArray::fro
 /// unknown comprehension-required attributes must be answered with 420; an
 /// indication with them is discarded. Every RFC 8489 attribute type counts
 /// as understood. FINGERPRINT is checked only when present — a server may
-/// use it but must not require it (§12).
+/// use it but must not require it (§12). The returned message is the
+/// processing view (`Message::processing_view`): attributes after the
+/// integrity attribute, other than the §9 exceptions, are already gone.
 pub fn classify_inbound(datagram : BytesView) -> Inbound {
   let message = match @protocol.decode_message(datagram) {
-    Ok(value) => value
+    // RFC 8489 §9: attributes after the integrity attribute are ignored,
+    // so classification and all later processing use the processing view.
+    Ok(value) => value.processing_view()
     Err(error) => return Ignore(Undecodable(error))
   }
   let header = message.header()

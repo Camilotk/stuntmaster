@@ -345,6 +345,7 @@ pub fn Message::find_attribute(Self, UInt) -> AttributeFrame?
 pub fn Message::find_attributes(Self, UInt) -> Array[AttributeFrame]
 pub fn Message::header(Self) -> Header
 pub fn Message::new(Method, MessageClass, TransactionId, ArrayView[AttributeFrame]) -> Result[Self, EncodeError]
+pub fn Message::processing_view(Self) -> Self
 pub fn Message::unknown_comprehension_required(Self, ArrayView[UInt]) -> Array[UInt]
 
 pub(all) enum MessageClass {
