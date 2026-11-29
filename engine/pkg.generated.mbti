@@ -15,6 +15,8 @@ pub let default_retransmission_policy : RetransmissionPolicy
 
 pub fn extract_mapped_address(@protocol.TransactionId, @protocol.Message) -> Result[@protocol.TransportAddress, MappedAddressError]
 
+pub let reliable_transport_policy : RetransmissionPolicy
+
 pub fn sequential_transaction_id_source(UInt) -> () -> @protocol.TransactionId
 
 pub fn start_authenticated_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, CredentialConfig) -> Result[(BindingHandle, Array[Effect]), AuthenticatedBindingError]

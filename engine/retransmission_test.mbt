@@ -84,3 +84,33 @@ test "a fast test policy times out after its own retransmit budget" {
   )
   @test.assert_eq(timeout_effects, [@engine.EmitTimeout(transaction_id)])
 }
+
+///|
+test "reliable transport policy sends once and times out after Ti" {
+  let engine = @engine.Engine::new()
+  let transaction_id = fresh_transaction_id(b'\x31')
+  let request = @engine.OutboundRequest::new(
+    transaction_id,
+    @protocol.Binding,
+    loopback_destination(),
+    b"request",
+    @engine.reliable_transport_policy,
+    @engine.NoCredential,
+    0,
+  )
+  let start_effects = engine.handle(@engine.SendRequested(request))
+  @test.assert_eq(start_effects.length(), 2)
+  @test.assert_eq(
+    start_effects[0],
+    @engine.SendDatagram(b"request", loopback_destination()),
+  )
+  @test.assert_eq(schedule_interval(start_effects[1]), 39500)
+  let final_effects = engine.handle(
+    @engine.TimerFired(schedule_timer_id(start_effects[1])),
+  )
+  @test.assert_eq(final_effects, [@engine.EmitTimeout(transaction_id)])
+  @test.assert_eq(
+    engine.transactions().find(transaction_id).unwrap().state(),
+    @engine.Failed,
+  )
+}

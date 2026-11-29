@@ -38,6 +38,16 @@ pub let default_retransmission_policy : RetransmissionPolicy = RetransmissionPol
 }
 
 ///|
+/// RFC 8489 §6.2.2: over a reliable transport (TCP, TLS-over-TCP) the client
+/// sends the request once — retransmission is the transport's job — and
+/// fails the transaction if no response arrives within Ti = 39.5s.
+pub let reliable_transport_policy : RetransmissionPolicy = RetransmissionPolicy::{
+  initial_interval_ms: 39500,
+  max_retransmits: 0,
+  final_timeout_ms: 39500,
+}
+
+///|
 /// The wait to schedule after the `sends_so_far`-th transmission
 /// (`sends_so_far = 0` immediately after the initial send). Doubles the
 /// initial interval for each retransmission budget still available, then
