@@ -121,9 +121,39 @@ MoonBit organisation: `moonbitlang/x/crypto@0.5.1` (MD5/SHA-1/SHA-256/HMAC,
 used by `protocol` through one internal adapter) and `moonbitlang/async@0.21.0`
 (used only by the native-only `cmd/main`). No library package may import
 `cmd/main`. `mux` is frozen (bug fixes only) because RFC 7983 demultiplexing
-is outside the RFC 8489 scope. See `DEPENDENCIES.md` and
-`IMPLEMENTATION_ROADMAP.md`.
+is outside the RFC 8489 scope. Secure randomness and the async runtime stay
+out of `protocol`, `engine`, and `server`; CRC-32 is vendored rather than
+imported.
 
-See `DEVELOPMENT.md` for the audited MoonBit workflow and `DEPENDENCIES.md` for
-dependency decisions. RFC 5769 vector attribution is in
-`THIRD_PARTY_NOTICES.md`.
+## Third-Party Notices
+
+The RFC 5769 test vectors used in `protocol/rfc5769_test.mbt`,
+`protocol/rfc5769_mutation_test.mbt`, and `server/binding_test.mbt` are
+code components derived from IETF RFC 5769, "Test Vectors for Session
+Traversal Utilities for NAT (STUN)", by Remi Denis-Courmont.
+
+Copyright (c) 2010 IETF Trust and the persons identified as authors of the code.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+3. Neither the name of Internet Society, IETF or IETF Trust, nor the names of
+   specific contributors, may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
