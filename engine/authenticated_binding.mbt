@@ -5,9 +5,12 @@
 pub(all) enum CredentialConfig {
   /// No authentication: the plain unauthenticated Binding flow.
   NoCredential
-  /// Short-term credential: `MESSAGE-INTEGRITY` is attached to the request
-  /// up front, since the key (the password) needs no realm/nonce from a
-  /// challenge round trip.
+  /// **Deprecated — use `ShortTermWithUsername`.** Kept only for source
+  /// compatibility and scheduled for removal before 1.0. The request
+  /// carries only MESSAGE-INTEGRITY and no USERNAME, so an RFC 8489
+  /// server rejects it with 400 (§9.1.2 requires USERNAME,
+  /// MESSAGE-INTEGRITY and MESSAGE-INTEGRITY-SHA256). The toolchain cannot
+  /// mark an enum variant `#deprecated`, so this comment is the notice.
   ShortTerm(Bytes)
   /// Short-term credential (username, password) as RFC 8489 §9.1.2 requires
   /// it: the request carries USERNAME, MESSAGE-INTEGRITY and
