@@ -48,6 +48,8 @@ pub fn build_binding_request(TransactionId, ArrayView[AttributeFrame]) -> Result
 
 pub fn build_binding_success_response(TransactionId, TransportAddress, ArrayView[AttributeFrame]) -> Result[Message, BindingBuildError]
 
+pub fn build_nonce_with_cookie(SecurityFeatures, StringView) -> Result[WireText, AttributeValueError]
+
 pub fn decode_alternate_domain(AttributeFrame) -> Result[AlternateDomain, AttributeValueError]
 
 pub fn decode_alternate_server(AttributeFrame) -> Result[TransportAddress, AddressError]
@@ -140,9 +142,15 @@ pub let magic_cookie : UInt
 
 pub let max_alternate_domain_length : Int
 
+pub let nonce_cookie_length : Int
+
+pub let nonce_cookie_prefix : String
+
 pub fn parse_attribute_frame(BytesView) -> Result[AttributeFrame, DecodeError]
 
 pub fn parse_attribute_frames(BytesView) -> Result[Array[AttributeFrame], DecodeError]
+
+pub fn parse_nonce_cookie(WireText) -> SecurityFeatures?
 
 pub let password_algorithm_md5 : UInt
 
@@ -380,6 +388,17 @@ pub(all) enum SecurityAttributeOrderError {
   MessageIntegrityAfterSha256
   FingerprintNotFinal
 } derive(Eq, @debug.Debug)
+
+pub struct SecurityFeatures {
+  bits : UInt
+} derive(Eq, @debug.Debug)
+pub fn SecurityFeatures::bits(Self) -> UInt
+pub fn SecurityFeatures::encode(Self) -> String
+pub fn SecurityFeatures::new(password_algorithms~ : Bool, username_anonymity~ : Bool) -> Self
+pub fn SecurityFeatures::nonce_cookie(Self) -> String
+pub fn SecurityFeatures::none() -> Self
+pub fn SecurityFeatures::password_algorithms(Self) -> Bool
+pub fn SecurityFeatures::username_anonymity(Self) -> Bool
 
 pub struct ShortTermCredential {
   key : Bytes
