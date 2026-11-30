@@ -84,9 +84,7 @@ fn Engine::handle_message_received(
       Ok(transaction) =>
         match verify_response_integrity(transaction, message, bytes) {
           Rejected => integrity_rejected(transaction)
-          integrity if long_term_response_ignored(
-              transaction, message, integrity,
-            ) => []
+          _ if long_term_response_ignored(transaction, message) => []
           integrity =>
             match
               message.unknown_comprehension_required(self.known_attributes) {

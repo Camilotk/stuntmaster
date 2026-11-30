@@ -221,15 +221,15 @@ fn verified_or_rejected(verified : Bool) -> ResponseIntegrity {
 /// The long-term mechanism's discard rules for a response that passed the
 /// integrity check (RFC 8489 §9.2.5). The response is dropped as if never
 /// received — retransmissions continue — when it is:
-/// - a 400 error response that is not authenticated. The RFC says a 400
-///   without MESSAGE-INTEGRITY(-SHA256) "MUST be discarded, as if it were
-///   never received" and notes "the 400 response will never reach the
-///   application, resulting in a timeout". It applies before the first
-///   challenge is answered, when nothing can be verified, and after it too:
-///   an unsigned 400 is then `Unauthenticated`
-///   (`expected_unsigned_long_term_error`) and discarded here. Requiring an
-///   *authenticated* 400 rather than the mere presence of an integrity
-///   attribute keeps a forger from slipping past it with garbage HMAC bytes.
+/// - a 400 error response that "does not contain either the
+///   MESSAGE-INTEGRITY or MESSAGE-INTEGRITY-SHA256 attribute" — it "MUST be
+///   discarded, as if it were never received" (the RFC notes this ends in a
+///   timeout). Before the first challenge this is literally attribute
+///   absence: nothing can be verified then, so a forger could fake any
+///   response anyway and a stricter test would add no protection. After
+///   it, an unsigned 400 reaches here as `Unauthenticated`
+///   (`expected_unsigned_long_term_error`) and is discarded, while one with
+///   a wrong integrity value was already `Rejected` upstream.
 /// - any response other than 401/438 whose NONCE cookie has the "Password
 ///   algorithms" bit set while PASSWORD-ALGORITHMS is absent ("MUST be
 ///   ignored").
@@ -237,7 +237,6 @@ fn verified_or_rejected(verified : Bool) -> ResponseIntegrity {
 fn long_term_response_ignored(
   transaction : Transaction,
   message : @protocol.Message,
-  integrity : ResponseIntegrity,
 ) -> Bool {
   if !(transaction.credential is LongTerm(_, _)) {
     return false
@@ -246,9 +245,15 @@ fn long_term_response_ignored(
     Some(error_code) => Some(error_code.code())
     None => None
   }
+  let has_integrity = message.find_attribute(
+      @protocol.attribute_message_integrity,
+    )
+    is Some(_) ||
+    message.find_attribute(@protocol.attribute_message_integrity_sha256)
+    is Some(_)
   if message.header().message_class() == @protocol.ErrorResponse &&
     code == Some(@protocol.error_bad_request) &&
-    integrity != Authenticated {
+    !has_integrity {
     return true
   }
   if code == Some(@protocol.error_unauthenticated) ||

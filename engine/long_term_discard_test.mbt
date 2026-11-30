@@ -158,21 +158,25 @@ test "the 400 discard rule is long-term only" {
 }
 
 ///|
-test "a 400 with an unverifiable MESSAGE-INTEGRITY is still discarded before the challenge" {
-  // Before any challenge there is no key, so integrity cannot be verified;
-  // a forger must not get past the rule just by adding the attribute.
+test "a 400 carrying an integrity attribute is not discarded before the challenge" {
+  // RFC 8489 §9.2.5 discards a 400 that "does not contain either" integrity
+  // attribute. Before the first challenge nothing can be verified, so an
+  // attribute that is present is not "absent": the 400 fails the
+  // transaction like any other unauthenticated error at that stage.
   let engine = @engine.Engine::new()
   let id = start_bare_long_term(engine)
-  let forged = @protocol.ShortTermCredential::new(b"guess"[:])
+  let with_integrity = @protocol.ShortTermCredential::new(b"unverifiable"[:])
     .append_message_integrity(
       error_response_with_nonce(id, @protocol.error_bad_request, None)[:],
     )
     .unwrap()
-  @test.assert_eq(engine.handle(@engine.MessageReceived(forged)), [])
-  @test.assert_eq(
-    engine.transactions().find(id).unwrap().state(),
-    @engine.Pending,
-  )
+  let effects = engine.handle(@engine.MessageReceived(with_integrity))
+  @test.assert_eq(effects.length(), 2)
+  match effects[1] {
+    @engine.EmitProtocolError(_, @engine.ServerError(error_code)) =>
+      @test.assert_eq(error_code.code(), 400U)
+    _ => fail("expected ServerError(400)")
+  }
 }
 
 ///|
