@@ -402,7 +402,15 @@ fn maybe_retry_challenge(
   // instead (`may_end` is false).
   let unprotected = key_exists && !authenticated
   let may_end = !(unprotected && transaction.transport_reliability == Unreliable)
+  // An unprotected challenge that would change the key (REALM, password
+  // algorithm or security features) cannot be trusted: it is an integrity
+  // failure — ending a TCP/TLS transaction at once, recorded for the
+  // timeout over UDP (§9.1.4, §9.2.5).
   if unprotected && !same_credentials {
+    if may_end {
+      return Some(fail_transaction(transaction, IntegrityViolation))
+    }
+    transaction.integrity_failure_seen = true
     return Some([])
   }
   if !stale_nonce && same_credentials {
@@ -450,8 +458,24 @@ fn maybe_retry_challenge(
 }
 
 ///|
-/// Whether `message`'s REALM and the password algorithm it would negotiate
-/// both match the ones the transaction's current key was derived from.
+/// The security-feature bits of `message`'s NONCE cookie, `None` without one.
+fn challenge_security_features(message : @protocol.Message) -> UInt? {
+  match find_text_value(message, @protocol.attribute_nonce) {
+    Some(nonce) =>
+      match @protocol.parse_nonce_cookie(nonce) {
+        Some(features) => Some(features.bits())
+        None => None
+      }
+    None => None
+  }
+}
+
+///|
+/// Whether `message`'s REALM, the password algorithm it would negotiate and
+/// its NONCE cookie's security features all match the ones the
+/// transaction's current key was derived from. Comparing the whole feature
+/// field keeps a forged challenge from clearing "username anonymity" (and
+/// so making the client send USERNAME in clear) or any later feature bit.
 fn challenge_keeps_credentials(
   transaction : Transaction,
   message : @protocol.Message,
@@ -464,7 +488,8 @@ fn challenge_keeps_credentials(
         Ok(Some((_, chosen))) => transaction.password_algorithm == Some(chosen)
         Ok(None) => transaction.password_algorithm is None
         Err(_) => false
-      })
+      }) &&
+      challenge_security_features(message) == transaction.security_features
     _ => false
   }
 }
@@ -678,6 +703,10 @@ fn retry_with_challenge(
   }
   transaction.realm = Some(realm_wire)
   transaction.password_algorithm = password_algorithm
+  transaction.security_features = match features {
+    Some(advertised) => Some(advertised.bits())
+    None => None
+  }
   let cancel = transaction.cancel_current_timer()
   Ok(cancel.add(start_transmission(transaction)))
 }

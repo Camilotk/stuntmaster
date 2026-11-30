@@ -310,7 +310,9 @@ test "unreliable: a rejection that is all we hear ends as AuthenticationFailed" 
 test "an unsigned challenge cannot change the realm once a key exists" {
   // Otherwise a forged 438 for another realm would make the client derive a
   // new key and reject every genuine response afterwards.
-  for reliability in [@engine.Unreliable, @engine.Reliable] {
+  // Over UDP it is discarded and the genuine success still completes;
+  // over TCP/TLS it ends the transaction (see the reliable test below).
+  for reliability in [@engine.Unreliable] {
     let engine = @engine.Engine::new()
     let (handle, retry_id) = long_term_after_challenge(engine, reliability)
     for code in [438U, 401U] {
@@ -540,6 +542,164 @@ test "unreliable: a forged unsigned 438 does not erase a recorded rejection" {
     @engine.EmitProtocolError(
       handle.transaction_id(),
       @engine.AuthenticationFailed,
+    ),
+  ])
+}
+
+///|
+/// A long-term binding over `reliability` answered with a 401 whose NONCE
+/// cookie advertises password algorithms (SHA-256) and username anonymity;
+/// returns the handle, the retry's wire id and the retry datagram.
+fn anonymous_long_term_binding(
+  engine : @engine.Engine,
+  reliability : @engine.TransportReliability,
+) -> (@engine.BindingHandle, @protocol.TransactionId, Bytes) raise {
+  let (handle, _) = @engine.start_authenticated_binding(
+    engine,
+    @engine.sequential_transaction_id_source(0U),
+    loopback_destination(),
+    @engine.default_retransmission_policy,
+    @engine.LongTerm("user", "pass"),
+    reliability~,
+  ).unwrap()
+  let retry = sent_datagram(
+    engine.handle(
+      @engine.MessageReceived(
+        anonymity_challenge(handle.transaction_id(), 401U, true, "nonce-1"),
+      ),
+    ),
+  )
+  let id = @protocol.decode_message(retry[:]).unwrap().header().transaction_id()
+  (handle, id, retry)
+}
+
+///|
+/// An unsigned challenge for "example.org" offering SHA-256, whose cookie
+/// sets "password algorithms" and, when `anonymous`, "username anonymity".
+fn anonymity_challenge(
+  id : @protocol.TransactionId,
+  code : UInt,
+  anonymous : Bool,
+  suffix : String,
+) -> Bytes {
+  let nonce = @protocol.build_nonce_with_cookie(
+    @protocol.SecurityFeatures::new(
+      password_algorithms=true,
+      username_anonymity=anonymous,
+    ),
+    suffix,
+  ).unwrap()
+  @protocol.encode_message(
+    @protocol.Message::new(@protocol.Binding, @protocol.ErrorResponse, id, [
+      @protocol.encode_error_code(@protocol.ErrorCode::standard(code).unwrap()).unwrap(),
+      @protocol.encode_text_attribute(
+        @protocol.Realm(@protocol.WireText::from_bytes(b"example.org").unwrap()),
+      ).unwrap(),
+      @protocol.encode_text_attribute(@protocol.Nonce(nonce)).unwrap(),
+      @protocol.encode_password_algorithms(
+        @protocol.PasswordAlgorithms::new([
+          @protocol.PasswordAlgorithm::sha256(),
+        ]),
+      ).unwrap(),
+    ]).unwrap(),
+  ).unwrap()
+}
+
+///|
+test "a forged unsigned 438 cannot switch off username anonymity" {
+  // RFC 8489 §16.1.3: dropping a security feature on the path is a
+  // bid-down. An unprotected challenge must keep the whole security-feature
+  // field of the current key, or the client would send USERNAME in clear.
+  let engine = @engine.Engine::new()
+  let (handle, retry_id, retry) = anonymous_long_term_binding(
+    engine,
+    @engine.Unreliable,
+  )
+  assert_true(
+    @protocol.decode_message(retry[:])
+    .unwrap()
+    .find_attribute(@protocol.attribute_userhash)
+    is Some(_),
+  )
+  @test.assert_eq(
+    engine.handle(
+      @engine.MessageReceived(
+        anonymity_challenge(retry_id, 438U, false, "forged"),
+      ),
+    ),
+    [],
+  )
+  @test.assert_eq(
+    engine
+    .transactions()
+    .find(handle.transaction_id())
+    .unwrap()
+    .wire_transaction_id(),
+    retry_id,
+  )
+  // The same 438 keeping the features is still retried with USERHASH.
+  let genuine = sent_datagram(
+    engine.handle(
+      @engine.MessageReceived(anonymity_challenge(retry_id, 438U, true, "n2")),
+    ),
+  )
+  let message = @protocol.decode_message(genuine[:]).unwrap()
+  assert_true(message.find_attribute(@protocol.attribute_username) is None)
+  assert_true(message.find_attribute(@protocol.attribute_userhash) is Some(_))
+}
+
+///|
+test "reliable: an unprotected challenge that would change the key ends the transaction" {
+  let engine = @engine.Engine::new()
+  let (handle, retry_id) = long_term_after_challenge(engine, @engine.Reliable)
+  let effects = engine.handle(
+    @engine.MessageReceived(
+      build_challenge_response(retry_id, 438U, "evil.example", "nonce-x"),
+    ),
+  )
+  @test.assert_eq(effects.length(), 2)
+  @test.assert_eq(
+    effects[1],
+    @engine.EmitProtocolError(
+      handle.transaction_id(),
+      @engine.IntegrityViolation,
+    ),
+  )
+}
+
+///|
+test "unreliable: an unprotected key-changing challenge is recorded as an integrity failure" {
+  let engine = @engine.Engine::new()
+  let (handle, _) = @engine.start_authenticated_binding(
+    engine,
+    @engine.sequential_transaction_id_source(0U),
+    loopback_destination(),
+    quick_policy(),
+    @engine.LongTerm("user", "pass"),
+  ).unwrap()
+  let retry = engine.handle(
+    @engine.MessageReceived(
+      build_challenge_response(
+        handle.transaction_id(),
+        401U,
+        "example.org",
+        "nonce-1",
+      ),
+    ),
+  )
+  let retry_id = sent_transaction_id(retry)
+  @test.assert_eq(
+    engine.handle(
+      @engine.MessageReceived(
+        build_challenge_response(retry_id, 438U, "evil.example", "nonce-x"),
+      ),
+    ),
+    [],
+  )
+  @test.assert_eq(engine.handle(@engine.TimerFired(timer_of(retry))), [
+    @engine.EmitProtocolError(
+      handle.transaction_id(),
+      @engine.IntegrityViolation,
     ),
   ])
 }

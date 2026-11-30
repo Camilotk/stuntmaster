@@ -57,6 +57,10 @@ pub struct Transaction {
   priv mut request_attributes : Array[@protocol.AttributeFrame]
   /// Append FINGERPRINT to every request sent (RFC 8489 §7).
   priv mut fingerprint : Bool
+  /// The 24-bit STUN Security Features of the NONCE cookie the current key
+  /// was answered under (`None`: no cookie). An unprotected challenge must
+  /// keep it, so a forged one cannot drop a feature (RFC 8489 §16.1.3).
+  priv mut security_features : UInt?
   /// The `REALM` a long-term-credential challenge established, if any.
   /// `None` until the first challenge is answered; once set, it doubles as
   /// "a shared key now exists" — see
@@ -104,6 +108,7 @@ pub fn Transaction::new(
     authentication_rejection_seen: false,
     request_attributes: [],
     fingerprint: false,
+    security_features: None,
     realm: None,
     password_algorithm: None,
   }
