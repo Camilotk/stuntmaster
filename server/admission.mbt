@@ -57,8 +57,7 @@ pub fn AdmittedRequest::respond_success(
       return Drop(ReservedResponseAttribute(attribute_type))
     None => ()
   }
-  let all = attributes.to_owned()
-  all.append(software_attributes(config))
+  let all = with_configured_software(attributes, config)
   finish_response(
     self.request,
     build_response(self.request, @protocol.SuccessResponse, all),
@@ -93,8 +92,7 @@ pub fn AdmittedRequest::respond_error(
     Ok(value) => value
     Err(_) => return Drop(ResponseEncodingFailed)
   }
-  let all = attributes.to_owned()
-  all.append(software_attributes(config))
+  let all = with_configured_software(attributes, config)
   error_code_response(self.request, error_code, all, config, self.signer)
 }
 
@@ -174,4 +172,22 @@ fn admitted_or_unknown(
 /// issued for it.
 fn ServerConfig::binding_only(self : ServerConfig) -> ServerConfig {
   ServerConfig::{ ..self, methods: [@protocol.Binding] }
+}
+
+///|
+/// `attributes` followed by the configured SOFTWARE — unless the handler
+/// already supplied its own, which then wins (one SOFTWARE per message).
+fn with_configured_software(
+  attributes : ArrayView[@protocol.AttributeFrame],
+  config : ServerConfig,
+) -> Array[@protocol.AttributeFrame] {
+  let all = attributes.to_owned()
+  if !all
+    .iter()
+    .any(fn(attribute) {
+      attribute.attribute_type() == @protocol.attribute_software
+    }) {
+    all.append(software_attributes(config))
+  }
+  all
 }

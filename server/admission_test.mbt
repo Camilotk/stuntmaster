@@ -304,3 +304,32 @@ test "respond_error can carry a usage's own reason phrase" {
   @test.assert_eq(code.code(), 486U)
   @test.assert_eq(code.reason(), reason)
 }
+
+///|
+test "a handler's own SOFTWARE replaces the configured one" {
+  let configured = @server.ServerConfig::new(
+    software=@protocol.WireText::from_bytes(b"configured").unwrap(),
+    additional_methods=[allocate],
+  )
+  let request = admitted(
+    @server.admit_long_term_request(
+      signed_long_term(allocate, [])[:],
+      client_ipv4(),
+      configured,
+      long_term_auth(true, None, []),
+    ),
+  )
+  let own = @protocol.encode_text_attribute(
+    @protocol.Software(@protocol.WireText::from_bytes(b"handler").unwrap()),
+  ).unwrap()
+  for
+    outcome in [
+      request.respond_success([own], configured),
+      request.respond_error(486U, [own], configured),
+    ] {
+    let message = @protocol.decode_message(respond_bytes(outcome)[:]).unwrap()
+    let software = message.find_attributes(@protocol.attribute_software)
+    @test.assert_eq(software.length(), 1)
+    @test.assert_eq(software[0], own)
+  }
+}
