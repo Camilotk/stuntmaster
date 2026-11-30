@@ -85,7 +85,8 @@ pub struct OutboundRequest {
 /// A request with no retry transaction ids. For a `LongTerm` credential,
 /// add them with `with_retry_transaction_ids`: without any, a 401/438
 /// challenge cannot be answered (the original id is never reused) and the
-/// transaction ends with `AuthenticationFailed`. `start_authenticated_binding`
+/// transaction ends with `AuthenticationFailed` (or, for an unsigned
+/// challenge over an unreliable transport, is discarded until the timeout). `start_authenticated_binding`
 /// does this for you.
 pub fn OutboundRequest::new(
   transaction_id : @protocol.TransactionId,
@@ -157,7 +158,9 @@ pub fn OutboundRequest::with_transport_reliability(
 /// (`with_retry_transaction_ids`), consumed in arrival order. To honour both
 /// budgets fully, provide `challenge_retry_limit + stale_nonce_retry_limit`
 /// spares; with fewer, whichever retry finds the pool empty ends the
-/// transaction with `AuthenticationFailed`.
+/// transaction with `AuthenticationFailed` — except an unsigned challenge
+/// over an unreliable transport, which may never end a transaction: it is
+/// discarded and the transaction runs on to its timeout.
 pub fn OutboundRequest::with_stale_nonce_retry_limit(
   self : OutboundRequest,
   limit : Int,

@@ -166,6 +166,8 @@ pub let password_algorithm_sha256 : UInt
 
 pub fn prepare_opaque_string(StringView) -> Result[String, PrecisError]
 
+pub let rfc3489_legacy_response_attribute_types : ReadOnlyArray[UInt]
+
 pub let rfc8489_attribute_types : ReadOnlyArray[UInt]
 
 pub fn srv_query_name(StringView, DiscoveryTransport) -> String

@@ -59,3 +59,26 @@ test "declared attributes also apply to indications" {
     is [@engine.EmitIndication(_)],
   )
 }
+
+///|
+test "the RFC 3489 legacy set lets classic servers' responses through" {
+  // RFC 5389 §12.1: CHANGED-ADDRESS (0x0005) may appear in an RFC 3489
+  // server's Binding response.
+  let engine = @engine.Engine::new(
+    additional_known_attributes=@protocol.rfc3489_legacy_response_attribute_types[:],
+  )
+  let id = binding_on(engine)
+  let response = @protocol.encode_message(
+    @protocol.Message::new(@protocol.Binding, @protocol.SuccessResponse, id, [
+      @protocol.encode_mapped_address_attribute(loopback_destination()).unwrap(),
+      @protocol.AttributeFrame::new(
+        0x0005U,
+        @protocol.encode_mapped_address(loopback_destination()).unwrap()[:],
+      ).unwrap(),
+    ]).unwrap(),
+  ).unwrap()
+  assert_true(
+    engine.handle(@engine.MessageReceived(response))[1]
+    is @engine.EmitSuccess(_, _),
+  )
+}

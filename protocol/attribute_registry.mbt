@@ -49,6 +49,22 @@ pub let attribute_alternate_server : UInt = 0x8023U
 pub let attribute_fingerprint : UInt = 0x8028U
 
 ///|
+/// The reserved comprehension-required attribute types an RFC 3489
+/// ("classic STUN") server may put in a Binding response. RFC 5389 §12.1: a
+/// client interoperating with such servers "MUST ignore any Reserved
+/// comprehension-required attributes that might appear in the response. Of
+/// the Reserved attributes ..., 0x0002, 0x0004, 0x0005, and 0x000B may
+/// appear in Binding responses from a server compliant to RFC 3489."
+/// Pass them as additional known attributes (e.g.
+/// `engine.Engine::new(additional_known_attributes~)`) to talk to such
+/// servers; otherwise their responses fail as unknown
+/// comprehension-required.
+pub let rfc3489_legacy_response_attribute_types : ReadOnlyArray[UInt] = ReadOnlyArray::from_array([
+    0x0002U, 0x0004U, 0x0005U, 0x000BU,
+  ],
+)
+
+///|
 /// Every attribute type RFC 8489 defines, in registry order. Useful as the
 /// "known" set when an agent implements all of RFC 8489 and nothing more.
 pub let rfc8489_attribute_types : ReadOnlyArray[UInt] = ReadOnlyArray::from_array(
