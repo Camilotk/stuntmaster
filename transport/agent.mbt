@@ -57,6 +57,11 @@ pub struct UdpAgent {
 /// itself to ten outstanding transactions to the same server"); later ones
 /// wait for a slot. A usage with its own pacing, such as ICE connectivity
 /// checks, passes `None`.
+///
+/// `accept_rfc3489` routes RFC 3489 ("classic STUN") Binding requests —
+/// cookie-less, so otherwise not STUN to this agent — to `on_request`; pair
+/// it with `ServerConfig::new(accept_rfc3489=true)` in the handler. Leave it
+/// off when the socket is shared with another protocol (RFC 5389 §12.2).
 pub async fn[X] with_udp_agent(
   local_address : @protocol.TransportAddress,
   f : async (UdpAgent) -> X,
@@ -68,6 +73,7 @@ pub async fn[X] with_udp_agent(
   max_message_size? : Int32,
   software? : @protocol.WireText,
   max_outstanding~ : Int32? = Some(default_max_outstanding),
+  accept_rfc3489~ : Bool = false,
 ) -> X {
   let new_engine = () => {
     @engine.Engine::new(additional_known_attributes?, require_fingerprint~)
@@ -103,6 +109,7 @@ pub async fn[X] with_udp_agent(
       new_engine,
       software,
       max_outstanding,
+      accept_rfc3489~,
     )
     let agent = UdpAgent::{ core, socket, }
     group.spawn_bg(() => agent.receive_loop(), no_wait=true)

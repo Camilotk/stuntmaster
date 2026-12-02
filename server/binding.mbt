@@ -28,6 +28,9 @@ pub struct ServerConfig {
   /// Whether every message received must carry a FINGERPRINT (RFC 8489
   /// §7).
   priv require_fingerprint : Bool
+  /// Whether `process_binding_request` answers RFC 3489 clients (RFC 5389
+  /// §12.2).
+  priv accept_rfc3489 : Bool
 }
 
 ///|
@@ -46,12 +49,22 @@ pub struct ServerConfig {
 /// (RFC 8489 §7): a request or indication without a FINGERPRINT that
 /// verifies is dropped (`BadFingerprint`). Otherwise one is checked only
 /// when present.
+///
+/// `accept_rfc3489` makes `process_binding_request` answer RFC 3489
+/// ("classic STUN") Binding requests too — those without the magic cookie
+/// (RFC 8489 §12: a server SHOULD support them; RFC 5389 §12.2). It is off
+/// by default: RFC 5389 §12.2 says 3489-compatible STUN "SHOULD NOT be used
+/// in cases where STUN will be multiplexed with another protocol", as it is
+/// with ICE and TURN. The authenticated `process_*_binding_request`
+/// variants never answer such requests: RFC 3489 cannot authenticate the
+/// RFC 8489 way.
 pub fn ServerConfig::new(
   software? : @protocol.WireText,
   fingerprint~ : FingerprintPolicy = MirrorRequest,
   additional_methods~ : ArrayView[@protocol.Method] = [],
   additional_known_attributes~ : ArrayView[UInt32] = [],
   require_fingerprint~ : Bool = false,
+  accept_rfc3489~ : Bool = false,
 ) -> ServerConfig {
   let methods : Array[@protocol.Method] = []
   for stun_method in supported_methods {
@@ -73,6 +86,7 @@ pub fn ServerConfig::new(
     methods,
     known_attributes,
     require_fingerprint,
+    accept_rfc3489,
   }
 }
 
@@ -120,6 +134,9 @@ pub fn process_binding_request(
   source : @protocol.TransportAddress,
   config : ServerConfig,
 ) -> ServerOutcome {
+  if config.accept_rfc3489 && is_rfc3489_binding_request(datagram) {
+    return legacy_binding_response(datagram, source, config)
+  }
   match admit_request(datagram, config.binding_only()) {
     Answered(outcome) => outcome
     // A Binding indication needs no processing (§6.3.2).

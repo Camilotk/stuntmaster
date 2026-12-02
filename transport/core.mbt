@@ -65,6 +65,9 @@ priv struct Core {
   max_outstanding : Int32?
   /// Slots per destination, when limited.
   outstanding : Array[(@protocol.TransportAddress, Slots)]
+  /// Whether cookie-less RFC 3489 Binding requests go to `on_request`
+  /// (otherwise they are not STUN to this agent, and go to `on_other`).
+  accept_rfc3489 : Bool
   /// Set once the transport is gone (a closed stream): new transactions
   /// fail at once instead of waiting for a timeout.
   mut closed : Bool
@@ -81,8 +84,10 @@ fn Core::new(
   new_engine : () -> @engine.Engine,
   software : @protocol.WireText?,
   max_outstanding : Int32?,
+  accept_rfc3489~ : Bool = false,
 ) -> Core {
   {
+    accept_rfc3489,
     max_outstanding,
     outstanding: [],
     // A `WireText` is already within SOFTWARE's limits, so this encodes.
@@ -358,6 +363,15 @@ fn with_fingerprint(
 /// - an indication or response → the engine.
 async fn Core::dispatch_inbound(self : Core, datagram : Datagram) -> Unit {
   match @protocol.decode_header(datagram.data[:]) {
+    Err(_) if self.accept_rfc3489 &&
+      @server.is_rfc3489_binding_request(datagram.data[:]) =>
+      if self.handlers.on_request is Some(handler) {
+        self.run_handler(() => {
+          if handler(datagram) is Respond(response) {
+            (self.reply)(response, datagram)
+          }
+        })
+      }
     Err(_) =>
       if self.handlers.on_other is Some(handler) {
         self.run_handler(() => handler(datagram))

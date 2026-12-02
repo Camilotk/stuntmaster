@@ -801,3 +801,48 @@ async test "unsigned indications refuse engine-owned attributes" {
     })
   })
 }
+
+///|
+/// An RFC 3489 Binding request: no magic cookie, a 16-byte transaction id.
+fn classic_binding_request() -> Bytes {
+  b"\x00\x01\x00\x00\xAA\xBB\xCC\xDD\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C"
+}
+
+///|
+async fn classic_answer(accept : Bool) -> Bytes? {
+  let inbox : @async.Queue[Bytes] = @async.Queue(kind=Unbounded)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    accept_rfc3489=accept,
+    on_request=@transport.binding_responder(
+      @server.ServerConfig::new(accept_rfc3489=true),
+    ),
+    server => {
+      @transport.with_udp_agent(
+        loopback_v4(),
+        on_other=datagram => inbox.put(datagram.data()),
+        client => {
+          client.send_raw(classic_binding_request(), server.local_address())
+          @async.with_timeout_opt(300, () => inbox.get())
+        },
+      )
+    },
+  )
+}
+
+///|
+/// RFC 5389 §12.2, end to end: an agent that accepts RFC 3489 clients
+/// routes their cookie-less Binding requests to `on_request`.
+async test "an agent accepting RFC 3489 answers classic Binding requests" {
+  guard classic_answer(true) is Some(response) else {
+    fail("no answer to the RFC 3489 request")
+  }
+  assert_eq(response[0:2].to_owned(), b"\x01\x01")
+  assert_eq(
+    response[4:20].to_owned(),
+    classic_binding_request()[4:20].to_owned(),
+  )
+  // Off by default: the request is not STUN to the agent and goes to
+  // `on_other` (none here), so nothing answers.
+  assert_eq(classic_answer(false), None)
+}
