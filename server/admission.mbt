@@ -233,11 +233,21 @@ pub fn AdmittedRequest::respond_try_alternate(
   if self.signer is Unsigned {
     return Err(UnauthenticatedRequest)
   }
-  let same_family = (address : @protocol.TransportAddress) => {
-    match (address.ip(), source.ip()) {
-      (Ipv4(_), Ipv4(_)) | (Ipv6(_), Ipv6(_)) => true
-      _ => false
+  // A dual-stack socket reports an IPv4 client as ::ffff:a.b.c.d (RFC 4291
+  // §2.5.5.2): that client is IPv4.
+  let is_ipv4 = (address : @protocol.TransportAddress) => {
+    match address.ip() {
+      Ipv4(_) => true
+      Ipv6(ipv6) => {
+        let bytes = ipv6.bytes()
+        bytes[0:10].iter().all(b => b == b'\x00') &&
+        bytes[10] == b'\xFF' &&
+        bytes[11] == b'\xFF'
+      }
     }
+  }
+  let same_family = (address : @protocol.TransportAddress) => {
+    is_ipv4(address) == is_ipv4(source)
   }
   let ordered = alternates.iter().filter(same_family).to_array()
   if ordered.is_empty() {

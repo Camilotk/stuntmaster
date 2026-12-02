@@ -179,3 +179,47 @@ test "is_rfc3489_binding_request recognises only well-formed legacy requests" {
     assert_false(@server.is_rfc3489_binding_request(bytes[:]))
   }
 }
+
+///|
+/// RFC 3489 test I: CHANGE-REQUEST with both flags clear asks for nothing,
+/// and classic clients send it on every request.
+test "an RFC 3489 CHANGE-REQUEST with no flags is answered normally" {
+  let response = respond_bytes(
+    @server.process_binding_request(
+      legacy_request([(0x0003, b"\x00\x00\x00\x00")])[:],
+      client_ipv4(),
+      legacy_config(),
+    ),
+  )
+  @test.assert_eq(response[0:2].to_owned(), b"\x01\x01")
+}
+
+///|
+/// A required FINGERPRINT cannot be met by RFC 3489, which has none.
+test "a server requiring FINGERPRINT does not answer RFC 3489 requests" {
+  let config = @server.ServerConfig::new(
+    accept_rfc3489=true,
+    require_fingerprint=true,
+  )
+  assert_true(
+    @server.process_binding_request(
+      legacy_request([])[:],
+      client_ipv4(),
+      config,
+    )
+    is @server.Drop(_),
+  )
+}
+
+///|
+/// RFC 3489 defines MAPPED-ADDRESS for IPv4 only.
+test "RFC 3489 requests from IPv6 sources are not answered" {
+  assert_true(
+    @server.process_binding_request(
+      legacy_request([])[:],
+      client_ipv6(),
+      legacy_config(),
+    )
+    is @server.Drop(_),
+  )
+}

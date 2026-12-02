@@ -134,8 +134,13 @@ pub fn process_binding_request(
   source : @protocol.TransportAddress,
   config : ServerConfig,
 ) -> ServerOutcome {
-  if config.accept_rfc3489 && is_rfc3489_binding_request(datagram) {
-    return legacy_binding_response(datagram, source, config)
+  // RFC 3489 has no FINGERPRINT, so a server requiring one cannot answer
+  // it; and its MAPPED-ADDRESS is IPv4-only.
+  if config.accept_rfc3489 &&
+    !config.require_fingerprint &&
+    source.ip() is Ipv4(_) &&
+    legacy_attributes(datagram) is Some(attributes) {
+    return legacy_binding_response(datagram, attributes, source, config)
   }
   match admit_request(datagram, config.binding_only()) {
     Answered(outcome) => outcome

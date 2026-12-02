@@ -846,3 +846,43 @@ async test "an agent accepting RFC 3489 answers classic Binding requests" {
   // `on_other` (none here), so nothing answers.
   assert_eq(classic_answer(false), None)
 }
+
+///|
+/// With no `on_request`, a legacy-looking datagram is not swallowed: it is
+/// not RFC 8489 STUN, so it goes to `on_other`.
+async test "without on_request, RFC 3489 requests still reach on_other" {
+  let inbox : @async.Queue[Bytes] = @async.Queue(kind=Unbounded)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    accept_rfc3489=true,
+    on_other=datagram => inbox.put(datagram.data()),
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        client.send_raw(classic_binding_request(), server.local_address())
+        let got = @async.with_timeout(TEST_DEADLINE_MS, () => inbox.get())
+        assert_eq(got, classic_binding_request())
+      })
+    },
+  )
+}
+
+///|
+async test "an agent requiring FINGERPRINT does not route RFC 3489 requests" {
+  let answered = @ref.Ref::Ref(0)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    accept_rfc3489=true,
+    require_fingerprint=true,
+    on_request=_ => {
+      answered.val += 1
+      Drop(IndicationReceived)
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        client.send_raw(classic_binding_request(), server.local_address())
+        @async.sleep(100)
+      })
+    },
+  )
+  assert_eq(answered.val, 0)
+}

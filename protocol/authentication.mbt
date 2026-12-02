@@ -75,15 +75,24 @@ pub fn ShortTermCredential::verify(
 ///|
 /// RFC 8489 §9.2.2 hashes the username and realm "with any quotes and
 /// trailing nulls removed" and the password "with any trailing nulls
-/// removed" (a legacy of SIP digest, where the realm arrives quoted). Every
-/// double quote (U+0022) goes when `remove_quotes`; NULs (U+0000) go only
-/// at the end. Idempotent.
+/// removed" (a legacy of SIP digest, where the realm arrives as a quoted
+/// string). "Quotes" is read as the quoting: one surrounding pair of
+/// double quotes (U+0022) is removed when `remove_quotes`; a quote inside
+/// the value is part of it, as peers that hash values unchanged see it.
+/// Trailing NULs (U+0000) always go. Idempotent for unquoted values.
 fn strip_credential_field(field : StringView, remove_quotes~ : Bool) -> String {
-  let kept = field.iter().filter(ch => !(remove_quotes && ch == '"')).to_array()
-  while kept.last() is Some('\u{0}') {
-    let _ = kept.pop()
+  let chars = field.iter().to_array()
+  while chars.last() is Some('\u{0}') {
+    let _ = chars.pop()
   }
-  String::from_array(kept)
+  if remove_quotes &&
+    chars.length() >= 2 &&
+    chars[0] == '"' &&
+    chars[chars.length() - 1] == '"' {
+    String::from_array(chars[1:chars.length() - 1])
+  } else {
+    String::from_array(chars)
+  }
 }
 
 ///|

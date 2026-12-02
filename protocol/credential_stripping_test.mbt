@@ -27,9 +27,17 @@ test "the RFC 8489 §9.2.2 example key" {
 }
 
 ///|
-test "quotes are removed from the username and realm" {
+test "surrounding quotes are removed from the username and realm" {
   assert_eq(key_hex("\"user\"", "\"realm\"", "pass"), USER_REALM_PASS_KEY)
-  assert_eq(key_hex("us\"er", "re\"alm", "pass"), USER_REALM_PASS_KEY)
+}
+
+///|
+/// Only a surrounding pair is quoting; a quote inside a value is part of
+/// it, as peers that hash the value as is (pion, coturn) see it.
+test "quotes inside a value, or unpaired, are kept" {
+  assert_true(key_hex("us\"er", "realm", "pass") != USER_REALM_PASS_KEY)
+  assert_true(key_hex("user", "re\"alm", "pass") != USER_REALM_PASS_KEY)
+  assert_true(key_hex("\"user", "realm", "pass") != USER_REALM_PASS_KEY)
 }
 
 ///|

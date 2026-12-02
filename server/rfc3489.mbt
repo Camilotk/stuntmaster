@@ -7,13 +7,13 @@
 /// that tile the body exactly. Kept apart from the RFC 8489 decoder, which
 /// stays strict.
 pub fn is_rfc3489_binding_request(datagram : BytesView) -> Bool {
-  legacy_attribute_types(datagram) is Some(_)
+  legacy_attributes(datagram) is Some(_)
 }
 
 ///|
-/// The attribute types of an RFC 3489 Binding request, or `None` if
-/// `datagram` is not one (see `is_rfc3489_binding_request`).
-fn legacy_attribute_types(datagram : BytesView) -> Array[UInt32]? {
+/// The attributes (type and value) of an RFC 3489 Binding request, or
+/// `None` if `datagram` is not one (see `is_rfc3489_binding_request`).
+fn legacy_attributes(datagram : BytesView) -> Array[(UInt32, BytesView)]? {
   guard datagram.length() >= 20 &&
     datagram[0] == b'\x00' &&
     datagram[1] == b'\x01' else {
@@ -39,7 +39,7 @@ fn legacy_attribute_types(datagram : BytesView) -> Array[UInt32]? {
       datagram[offset + 3].to_int()
     let next = offset + 4 + (value_length + 3) / 4 * 4
     guard next <= 20 + length else { return None }
-    types.push(attribute_type)
+    types.push((attribute_type, datagram[offset + 4:offset + 4 + value_length]))
     offset = next
   }
   Some(types)
@@ -52,6 +52,11 @@ fn legacy_attribute_types(datagram : BytesView) -> Array[UInt32]? {
 /// ADDRESS) and the configured SOFTWARE. RFC 3489 knows neither FINGERPRINT
 /// nor RFC 8489's integrity, so neither is added; its shared-secret
 /// authentication is not supported, so this path is unauthenticated.
+/// RFC 3489 §11.1 also listed SOURCE-ADDRESS and CHANGED-ADDRESS as
+/// mandatory; RFC 5389 §12.2 asks only for MAPPED-ADDRESS, and this server
+/// has no alternate address to report, so both are left out. Only IPv4
+/// sources are answered (RFC 3489's MAPPED-ADDRESS is IPv4-only), and not
+/// when the server requires FINGERPRINT.
 ///
 /// Comprehension-required attributes (below 0x8000) — RESPONSE-ADDRESS and
 /// CHANGE-REQUEST in practice — get a 420 (Unknown Attribute) listing them,
@@ -59,13 +64,17 @@ fn legacy_attribute_types(datagram : BytesView) -> Array[UInt32]? {
 /// repeats an entry.
 fn legacy_binding_response(
   datagram : BytesView,
+  attributes : Array[(UInt32, BytesView)],
   source : @protocol.TransportAddress,
   config : ServerConfig,
 ) -> ServerOutcome {
-  guard legacy_attribute_types(datagram) is Some(types) else {
-    return Drop(Undecodable(@protocol.InvalidMagicCookie))
-  }
-  let unknown = types.filter(t => t < 0x8000)
+  let unknown = attributes
+    .iter()
+    .filter(attribute => {
+      attribute.0 < 0x8000 && !is_noop_change_request(attribute)
+    })
+    .map(attribute => attribute.0)
+    .to_array()
   let id = datagram[4:20]
   if unknown.is_empty() {
     guard @protocol.encode_mapped_address_attribute(source) is Ok(mapped) else {
@@ -96,6 +105,21 @@ fn legacy_binding_response(
     attributes.append(software_attributes(config))
     Respond(legacy_message(0x0111, id, attributes))
   }
+}
+
+///|
+/// CHANGE-REQUEST (0x0003) with both the change-IP and change-port flags
+/// clear asks for nothing (RFC 3489 §11.2.4; "test I" of classic NAT
+/// discovery sends it), so it is answered as if absent. A real change
+/// request still gets a 420: this server has no alternate address.
+fn is_noop_change_request(attribute : (UInt32, BytesView)) -> Bool {
+  let (attribute_type, value) = attribute
+  attribute_type == 0x0003 &&
+  value.length() == 4 &&
+  value[0] == b'\x00' &&
+  value[1] == b'\x00' &&
+  value[2] == b'\x00' &&
+  (value[3] & b'\x06') == b'\x00'
 }
 
 ///|

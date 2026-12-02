@@ -363,15 +363,17 @@ fn with_fingerprint(
 /// - an indication or response → the engine.
 async fn Core::dispatch_inbound(self : Core, datagram : Datagram) -> Unit {
   match @protocol.decode_header(datagram.data[:]) {
+    // RFC 3489 has no FINGERPRINT: an agent requiring one cannot take it.
+    // Without a request handler it is just non-STUN traffic (`on_other`).
     Err(_) if self.accept_rfc3489 &&
+      !self.engine.requires_fingerprint() &&
+      self.handlers.on_request is Some(handler) &&
       @server.is_rfc3489_binding_request(datagram.data[:]) =>
-      if self.handlers.on_request is Some(handler) {
-        self.run_handler(() => {
-          if handler(datagram) is Respond(response) {
-            (self.reply)(response, datagram)
-          }
-        })
-      }
+      self.run_handler(() => {
+        if handler(datagram) is Respond(response) {
+          (self.reply)(response, datagram)
+        }
+      })
     Err(_) =>
       if self.handlers.on_other is Some(handler) {
         self.run_handler(() => handler(datagram))

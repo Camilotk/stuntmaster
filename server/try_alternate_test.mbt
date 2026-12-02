@@ -151,3 +151,29 @@ test "an engine short-term client is redirected by the server's 300" {
   }
   @test.assert_eq(alternate.addresses(), [alternate_v4(), alternate_v6()])
 }
+
+///|
+/// A dual-stack socket reports IPv4 clients as ::ffff:a.b.c.d; they are
+/// IPv4 clients, so an IPv4 alternate is the mandatory one.
+test "a v4-mapped IPv6 source counts as IPv4" {
+  let mapped = @protocol.TransportAddress::new(
+    @protocol.Ipv6(
+      @protocol.Ipv6Address::from_bytes(
+        b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xFF\xFF\xC0\x00\x02\x01",
+      ).unwrap(),
+    ),
+    @protocol.Port::new(32853U).unwrap(),
+  )
+  let outcome = admitted_short_term()
+    .respond_try_alternate(
+      mapped,
+      [alternate_v6(), alternate_v4()],
+      @server.ServerConfig::new(),
+    )
+    .unwrap()
+  let message = @protocol.decode_message(respond_bytes(outcome)[:]).unwrap()
+  @test.assert_eq(
+    @engine.extract_alternate_server(message).unwrap().addresses(),
+    [alternate_v4(), alternate_v6()],
+  )
+}
