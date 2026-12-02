@@ -71,16 +71,37 @@ pub fn ShortTermCredential::verify(
 }
 
 ///|
+/// RFC 8489 §9.2.2 hashes the username and realm "with any quotes and
+/// trailing nulls removed" and the password "with any trailing nulls
+/// removed" (a legacy of SIP digest, where the realm arrives quoted). Every
+/// double quote (U+0022) goes when `remove_quotes`; NULs (U+0000) go only
+/// at the end. Idempotent.
+fn strip_credential_field(field : StringView, remove_quotes~ : Bool) -> String {
+  let kept = field.iter().filter(ch => !(remove_quotes && ch == '"')).to_array()
+  while kept.last() is Some('\u{0}') {
+    let _ = kept.pop()
+  }
+  String::from_array(kept)
+}
+
+///|
 /// Serialises `username ":" realm ":" password` as UTF-8, the input every
-/// long-term key derivation hashes (RFC 8489 §9.2.2).
+/// long-term key derivation hashes (RFC 8489 §9.2.2), after removing the
+/// quotes and trailing nulls the RFC excludes from it.
 fn long_term_key_input(
   username : StringView,
   realm : StringView,
   password : StringView,
 ) -> Bytes {
-  let username_bytes = @utf8.encode(username)
-  let realm_bytes = @utf8.encode(realm)
-  let password_bytes = @utf8.encode(password)
+  let username_bytes = @utf8.encode(
+    strip_credential_field(username, remove_quotes=true),
+  )
+  let realm_bytes = @utf8.encode(
+    strip_credential_field(realm, remove_quotes=true),
+  )
+  let password_bytes = @utf8.encode(
+    strip_credential_field(password, remove_quotes=false),
+  )
   let output = FixedArray::make(
     username_bytes.length() + realm_bytes.length() + password_bytes.length() + 2,
     b'\x00',
@@ -104,7 +125,8 @@ fn long_term_key_input(
 /// Derives the legacy MD5 long-term key from caller-preprocessed UTF-8 fields.
 ///
 /// This function does not apply OpaqueString, SASLprep, or password-algorithm
-/// negotiation; it is equivalent to `from_credentials_with_algorithm` with
+/// negotiation (it does drop the quotes and trailing nulls RFC 8489 §9.2.2
+/// excludes from the key, as every constructor does); it is equivalent to `from_credentials_with_algorithm` with
 /// `PasswordAlgorithm::md5()`.
 pub fn LongTermCredentialKey::from_credentials(
   username : StringView,
@@ -157,8 +179,15 @@ pub fn LongTermCredentialKey::from_raw_credentials(
   password : StringView,
   algorithm~ : PasswordAlgorithm = PasswordAlgorithm::md5(),
 ) -> Result[LongTermCredentialKey, AuthenticationError] {
+  // Quotes and trailing nulls go first: OpaqueString refuses NUL as a
+  // control character (RFC 8489 §9.2.2 strips, then processes).
+  let stripped = [
+    strip_credential_field(username, remove_quotes=true),
+    strip_credential_field(realm, remove_quotes=true),
+    strip_credential_field(password, remove_quotes=false),
+  ]
   let prepared : Array[String] = []
-  for field in [username, realm, password] {
+  for field in stripped {
     match prepare_opaque_string(field) {
       Ok(value) => prepared.push(value)
       Err(error) => return Err(CredentialPreparationFailed(error))
