@@ -117,6 +117,10 @@ async fn Core::request(
     return Err(Failed(TransportFailure))
   }
   let attributes = with_software(attributes, self.software)
+  // A usage that requires FINGERPRINT on receipt uses it when sending too:
+  // a server mirroring the request's FINGERPRINT would otherwise answer
+  // without one, and every answer would be discarded.
+  let fingerprint = fingerprint || self.engine.requires_fingerprint()
   self.take_slot(destination)
   defer self.give_back_slot(destination)
   self.ids.reserve(ids_per_transaction)
@@ -277,6 +281,12 @@ async fn Core::indicate(
   credential : @engine.CredentialConfig,
   fingerprint : Bool,
 ) -> Result[Unit, @engine.StartTransactionError] {
+  let fingerprint = fingerprint || self.engine.requires_fingerprint()
+  for attribute in attributes {
+    if @engine.is_engine_owned_attribute(attribute.attribute_type()) {
+      return Err(ReservedAttribute(attribute.attribute_type()))
+    }
+  }
   self.ids.reserve(1)
   let built = match credential {
     NoCredential =>
@@ -333,7 +343,7 @@ fn with_fingerprint(
         match @protocol.append_fingerprint(bytes[:]) {
           Ok(with_fingerprint) =>
             result.push(@engine.SendDatagram(with_fingerprint, to))
-          Err(_) => return Err(EncodeFailed(@protocol.MessageTooLarge))
+          Err(error) => return Err(FingerprintFailed(error))
         }
       other => result.push(other)
     }
@@ -352,6 +362,10 @@ async fn Core::dispatch_inbound(self : Core, datagram : Datagram) -> Unit {
       if self.handlers.on_other is Some(handler) {
         self.run_handler(() => handler(datagram))
       }
+    // The usage's FINGERPRINT requirement (§7) covers requests too, which
+    // never pass through the engine.
+    Ok(_) if self.engine.requires_fingerprint() &&
+      !(@protocol.verify_fingerprint(datagram.data[:]) is Ok(_)) => ()
     Ok(header) if header.message_class() == @protocol.Request =>
       if self.handlers.on_request is Some(handler) {
         self.run_handler(() => {

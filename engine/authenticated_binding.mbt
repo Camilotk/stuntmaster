@@ -93,8 +93,10 @@ pub fn start_authenticated_binding(
     Err(EncodeFailed(error)) => Err(EncodeFailed(error))
     Err(AuthenticationSetupFailed(error)) =>
       Err(AuthenticationSetupFailed(error))
-    // Unreachable: a Binding started here carries no attributes of its own.
-    Err(ReservedAttribute(_)) => Err(EncodeFailed(@protocol.MessageTooLarge))
+    // Unreachable: a Binding started here carries no attributes of its own
+    // and no FINGERPRINT.
+    Err(ReservedAttribute(_)) | Err(FingerprintFailed(_)) =>
+      Err(EncodeFailed(@protocol.MessageTooLarge))
   }
 }
 

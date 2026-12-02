@@ -702,9 +702,12 @@ async test "indications can be signed with a short-term credential" {
           [],
           credential=ShortTermWithUsername("alice:bob", b"wrong"),
         )
+        // Each verdict comes from its own handler task: order is not
+        // guaranteed.
         let first = @async.with_timeout(TEST_DEADLINE_MS, () => verdicts.get())
         let second = @async.with_timeout(TEST_DEADLINE_MS, () => verdicts.get())
-        assert_eq([first, second], [true, false])
+        assert_true([first, second].contains(true))
+        assert_true([first, second].contains(false))
         let refused = try {
           let _ = client.indicate(
             server.local_address(),
@@ -743,4 +746,58 @@ async fn strict_binding(server_fingerprint : @server.FingerprintPolicy) -> Bool 
 async test "an agent requiring FINGERPRINT ignores responses without one" {
   assert_false(strict_binding(NeverFingerprint))
   assert_true(strict_binding(AlwaysFingerprint))
+}
+
+///|
+/// With FINGERPRINT required, the agent also sends it, so a server that
+/// mirrors the request's FINGERPRINT (the default policy) answers with one.
+async test "an agent requiring FINGERPRINT sends it too" {
+  assert_true(strict_binding(MirrorRequest))
+}
+
+///|
+/// A required FINGERPRINT covers requests reaching `on_request` as well.
+async test "an agent requiring FINGERPRINT drops requests without one" {
+  let answered = @ref.Ref::Ref(0)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    require_fingerprint=true,
+    on_request=datagram => {
+      answered.val += 1
+      @server.process_binding_request(
+        datagram.data()[:],
+        datagram.source(),
+        @server.ServerConfig::new(),
+      )
+    },
+    strict => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let unsigned = client.binding(
+          strict.local_address(),
+          policy=quick_policy(),
+        )
+        assert_true(unsigned is Err(Transaction(TimedOut)))
+        let signed = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.binding(strict.local_address(), fingerprint=true)
+        })
+        assert_true(signed is Ok(_))
+      })
+    },
+  )
+  assert_eq(answered.val, 1)
+}
+
+///|
+async test "unsigned indications refuse engine-owned attributes" {
+  @transport.with_udp_agent(loopback_v4(), server => {
+    @transport.with_udp_agent(loopback_v4(), client => {
+      let username = @protocol.encode_text_attribute(
+        Username(@protocol.WireText::from_bytes(b"mallory").unwrap()),
+      ).unwrap()
+      let result = client.indicate(server.local_address(), Binding, [username])
+      assert_true(
+        result is Err(ReservedAttribute(t)) && t == @protocol.attribute_username,
+      )
+    })
+  })
 }

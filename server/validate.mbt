@@ -60,8 +60,9 @@ pub let supported_methods : ReadOnlyArray[@protocol.Method] = ReadOnlyArray::fro
 /// unknown comprehension-required attributes must be answered with 420; an
 /// indication with them is discarded. Supported methods and understood
 /// attribute types are RFC 8489's plus those `config` declares
-/// (`ServerConfig::new`'s `additional_*`). FINGERPRINT is checked only when present — a server may
-/// use it but must not require it (§12). The returned message is the
+/// (`ServerConfig::new`'s `additional_*`). FINGERPRINT is checked when present, and required only
+/// when `config` says so (`require_fingerprint`, for a usage that uses the
+/// mechanism, §7; a server that must serve RFC 3489 clients cannot, §12). The returned message is the
 /// processing view (`Message::processing_view`): attributes after the
 /// integrity attribute, other than the §9 exceptions, are already gone.
 pub fn classify_inbound(

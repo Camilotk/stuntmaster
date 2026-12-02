@@ -30,6 +30,9 @@ pub(all) enum StartTransactionError {
   /// One of the transaction's ids is already held by a tracked transaction;
   /// nothing was sent.
   DuplicateTransactionId
+  /// FINGERPRINT could not be appended (for example, the caller's
+  /// attributes already end in one).
+  FingerprintFailed(@protocol.FingerprintError)
 }
 
 ///|
@@ -43,6 +46,15 @@ let engine_owned_attribute_types : ReadOnlyArray[UInt32] = ReadOnlyArray::from_a
     @protocol.attribute_fingerprint,
   ],
 )
+
+///|
+/// Whether the engine adds attributes of this type itself and so refuses
+/// them from a caller (`ReservedAttribute`): the credential attributes and
+/// FINGERPRINT. A driver building messages around the engine applies the
+/// same rule.
+pub fn is_engine_owned_attribute(attribute_type : UInt32) -> Bool {
+  engine_owned_attribute_types.contains(attribute_type)
+}
 
 ///|
 /// Encodes a request (or indication) of `stun_method` carrying
@@ -132,7 +144,7 @@ pub fn start_transaction(
   let signed = if fingerprint {
     match @protocol.append_fingerprint(signed[:]) {
       Ok(value) => value
-      Err(_) => return Err(EncodeFailed(@protocol.MessageTooLarge))
+      Err(error) => return Err(FingerprintFailed(error))
     }
   } else {
     signed
@@ -223,7 +235,7 @@ pub fn send_short_term_indication(
   let sent = if fingerprint {
     match @protocol.append_fingerprint(signed[:]) {
       Ok(value) => value
-      Err(_) => return Err(EncodeFailed(@protocol.MessageTooLarge))
+      Err(error) => return Err(FingerprintFailed(error))
     }
   } else {
     signed

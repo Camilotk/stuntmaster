@@ -41,6 +41,14 @@ pub fn Engine::new(
 }
 
 ///|
+/// Whether this engine requires FINGERPRINT on received messages
+/// (`Engine::new(require_fingerprint~)`). A driver that also admits
+/// requests itself applies the same rule to them.
+pub fn Engine::requires_fingerprint(self : Engine) -> Bool {
+  self.require_fingerprint
+}
+
+///|
 pub fn Engine::transactions(self : Engine) -> TransactionMap {
   self.transactions
 }

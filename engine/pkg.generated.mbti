@@ -21,6 +21,8 @@ pub fn extract_mapped_address(@protocol.TransactionId, @protocol.Message) -> Res
 
 pub fn extract_unknown_attributes(@protocol.Message) -> Array[UInt32]?
 
+pub fn is_engine_owned_attribute(UInt32) -> Bool
+
 pub let reliable_transport_policy : RetransmissionPolicy
 
 pub fn send_binding_indication(() -> @protocol.TransactionId, @protocol.TransportAddress, ArrayView[@protocol.AttributeFrame]) -> Result[Array[Effect], @protocol.EncodeError]
@@ -100,6 +102,7 @@ pub struct Engine {
 }
 pub fn Engine::handle(Self, Event) -> Array[Effect]
 pub fn Engine::new(additional_known_attributes? : ArrayView[UInt32], require_fingerprint? : Bool) -> Self
+pub fn Engine::requires_fingerprint(Self) -> Bool
 pub fn Engine::transactions(Self) -> TransactionMap
 
 #derive(Eq, @debug.Debug)
@@ -172,6 +175,7 @@ pub(all) enum StartTransactionError {
   AuthenticationSetupFailed(@protocol.AuthenticationError)
   ReservedAttribute(UInt32)
   DuplicateTransactionId
+  FingerprintFailed(@protocol.FingerprintError)
 }
 
 #derive(Eq, @debug.Debug)

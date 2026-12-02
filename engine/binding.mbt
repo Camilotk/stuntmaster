@@ -40,9 +40,10 @@ pub fn start_binding(
     Ok(value) => Ok(value)
     Err(DuplicateTransactionId) => Err(DuplicateTransactionId)
     Err(EncodeFailed(error)) => Err(EncodeFailed(error))
-    // Unreachable: no attributes, no credential.
-    Err(ReservedAttribute(_)) | Err(AuthenticationSetupFailed(_)) =>
-      Err(EncodeFailed(@protocol.MessageTooLarge))
+    // Unreachable: no attributes, no credential, no FINGERPRINT.
+    Err(ReservedAttribute(_))
+    | Err(AuthenticationSetupFailed(_))
+    | Err(FingerprintFailed(_)) => Err(EncodeFailed(@protocol.MessageTooLarge))
   }
 }
 
@@ -58,8 +59,8 @@ pub fn start_binding(
 /// Everything is decided on the message's processing view (RFC 8489 §9), so
 /// attributes appended after the integrity attribute have no effect, and
 /// `EmitSuccess`/`EmitIndication` carry that view. A message carrying a
-/// FINGERPRINT that does not verify is dropped before correlation
-/// (`fingerprint_acceptable`). Long-term transactions also drop the
+/// FINGERPRINT that does not verify — or none, when the engine requires it —
+/// is dropped before correlation (`fingerprint_acceptable`). Long-term transactions also drop the
 /// responses RFC 8489 §9.2.5 says to discard (`long_term_response_ignored`). A verified response carrying
 /// unknown comprehension-required attributes fails the transaction
 /// (RFC 8489 §6.3.3/§6.3.4), success or error alike, without attempting a
@@ -125,7 +126,8 @@ fn integrity_rejected(transaction : Transaction) -> Array[Effect] {
 ///|
 /// RFC 8489 §6.3, §7: a FINGERPRINT, when present, must verify — a mismatch
 /// means the datagram is corrupted or belongs to a multiplexed protocol, so
-/// it must not touch any transaction. An absent FINGERPRINT is accepted.
+/// it must not touch any transaction. An absent FINGERPRINT is accepted
+/// unless the usage requires one (`Engine::new(require_fingerprint~)`).
 fn fingerprint_acceptable(
   message : @protocol.Message,
   bytes : Bytes,
