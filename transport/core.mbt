@@ -274,15 +274,41 @@ async fn Core::indicate(
   destination : @protocol.TransportAddress,
   stun_method : @protocol.Method,
   attributes : ArrayView[@protocol.AttributeFrame],
-) -> Result[Unit, @protocol.EncodeError] {
+  credential : @engine.CredentialConfig,
+  fingerprint : Bool,
+) -> Result[Unit, @engine.StartTransactionError] {
   self.ids.reserve(1)
-  match
-    @engine.send_indication(
-      self.ids.source(),
-      destination,
-      stun_method,
-      attributes,
-    ) {
+  let built = match credential {
+    NoCredential =>
+      match
+        @engine.send_indication(
+          self.ids.source(),
+          destination,
+          stun_method,
+          attributes,
+        ) {
+        Ok(effects) if fingerprint => with_fingerprint(effects)
+        Ok(effects) => Ok(effects)
+        Err(error) => Err(EncodeFailed(error))
+      }
+    ShortTermWithUsername(username, password) =>
+      @engine.send_short_term_indication(
+        self.ids.source(),
+        destination,
+        stun_method,
+        attributes,
+        username,
+        password,
+        fingerprint~,
+      )
+    // RFC 8489 §9.2: "the long-term credential mechanism cannot be used to
+    // protect indications"; §9.1.2 needs a USERNAME.
+    LongTerm(_, _) | ShortTerm(_) =>
+      raise InvalidAgentConfig(
+        "an indication can only be protected by a short-term credential with a username (RFC 8489 §9.1.2, §9.2)",
+      )
+  }
+  match built {
     Err(error) => Err(error)
     Ok(effects) => {
       for effect in effects {
@@ -293,6 +319,26 @@ async fn Core::indicate(
       Ok(())
     }
   }
+}
+
+///|
+/// Appends FINGERPRINT to the datagrams an unsigned indication produced.
+fn with_fingerprint(
+  effects : Array[@engine.Effect],
+) -> Result[Array[@engine.Effect], @engine.StartTransactionError] {
+  let result = []
+  for effect in effects {
+    match effect {
+      SendDatagram(bytes, to) =>
+        match @protocol.append_fingerprint(bytes[:]) {
+          Ok(with_fingerprint) =>
+            result.push(@engine.SendDatagram(with_fingerprint, to))
+          Err(_) => return Err(EncodeFailed(@protocol.MessageTooLarge))
+        }
+      other => result.push(other)
+    }
+  }
+  Ok(result)
 }
 
 ///|

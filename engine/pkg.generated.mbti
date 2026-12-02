@@ -27,6 +27,8 @@ pub fn send_binding_indication(() -> @protocol.TransactionId, @protocol.Transpor
 
 pub fn send_indication(() -> @protocol.TransactionId, @protocol.TransportAddress, @protocol.Method, ArrayView[@protocol.AttributeFrame]) -> Result[Array[Effect], @protocol.EncodeError]
 
+pub fn send_short_term_indication(() -> @protocol.TransactionId, @protocol.TransportAddress, @protocol.Method, ArrayView[@protocol.AttributeFrame], String, Bytes, fingerprint? : Bool) -> Result[Array[Effect], StartTransactionError]
+
 pub fn sequential_transaction_id_source(UInt32) -> () -> @protocol.TransactionId
 
 pub fn start_authenticated_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, CredentialConfig, reliability? : TransportReliability) -> Result[(TransactionHandle, Array[Effect]), AuthenticatedBindingError]

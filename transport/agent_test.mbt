@@ -662,3 +662,63 @@ async test "outstanding slots are handed out first come, first served" {
   )
   assert_eq(order, [b'A', b'C', b'D'])
 }
+
+///|
+/// RFC 8489 §9.1.2: indications under the short-term mechanism carry
+/// USERNAME and both integrity attributes; the receiver checks them with
+/// `@server.admit_short_term_request` (§9.1.3).
+async test "indications can be signed with a short-term credential" {
+  let verdicts : @async.Queue[Bool] = @async.Queue(kind=Unbounded)
+  let lookup = (username : String) => {
+    if username == "alice:bob" {
+      Some(b"secret")
+    } else {
+      None
+    }
+  }
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_indication=(_, datagram) => {
+      let admitted = @server.admit_short_term_request(
+        datagram.data()[:],
+        @server.ServerConfig::new(),
+        lookup,
+      )
+      verdicts.put(admitted is Indication(_))
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let sent = client.indicate(
+          server.local_address(),
+          Binding,
+          [],
+          credential=ShortTermWithUsername("alice:bob", b"secret"),
+          fingerprint=true,
+        )
+        assert_true(sent is Ok(_))
+        let _ = client.indicate(
+          server.local_address(),
+          Binding,
+          [],
+          credential=ShortTermWithUsername("alice:bob", b"wrong"),
+        )
+        let first = @async.with_timeout(TEST_DEADLINE_MS, () => verdicts.get())
+        let second = @async.with_timeout(TEST_DEADLINE_MS, () => verdicts.get())
+        assert_eq([first, second], [true, false])
+        let refused = try {
+          let _ = client.indicate(
+            server.local_address(),
+            Binding,
+            [],
+            credential=LongTerm("alice", "secret"),
+          )
+          false
+        } catch {
+          @transport.InvalidAgentConfig(_) => true
+          _ => false
+        }
+        assert_true(refused)
+      })
+    },
+  )
+}

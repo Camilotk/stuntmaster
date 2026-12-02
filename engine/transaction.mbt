@@ -184,3 +184,49 @@ pub fn send_indication(
     Err(error) => Err(error)
   }
 }
+
+///|
+/// Builds an indication protected by the short-term credential mechanism
+/// (RFC 8489 §9.1.2: "For a request or indication message, the agent MUST
+/// include the USERNAME, MESSAGE-INTEGRITY-SHA256, and MESSAGE-INTEGRITY
+/// attributes"): the caller's attributes, then USERNAME, MESSAGE-INTEGRITY
+/// and MESSAGE-INTEGRITY-SHA256, then FINGERPRINT when `fingerprint` is set
+/// (§7). Like `start_transaction`, it refuses caller attributes the engine
+/// owns. Long-term credentials cannot protect indications (§9.2), so there
+/// is no long-term counterpart.
+pub fn send_short_term_indication(
+  generate_id : TransactionIdSource,
+  destination : @protocol.TransportAddress,
+  stun_method : @protocol.Method,
+  attributes : ArrayView[@protocol.AttributeFrame],
+  username : String,
+  password : Bytes,
+  fingerprint~ : Bool = false,
+) -> Result[Array[Effect], StartTransactionError] {
+  for attribute in attributes {
+    if engine_owned_attribute_types.contains(attribute.attribute_type()) {
+      return Err(ReservedAttribute(attribute.attribute_type()))
+    }
+  }
+  let signed = match
+    sign_short_term_with_username(
+      message_class=Indication,
+      stun_method,
+      generate_id(),
+      attributes,
+      username,
+      password,
+    ) {
+    Ok(value) => value
+    Err(error) => return Err(error)
+  }
+  let sent = if fingerprint {
+    match @protocol.append_fingerprint(signed[:]) {
+      Ok(value) => value
+      Err(_) => return Err(EncodeFailed(@protocol.MessageTooLarge))
+    }
+  } else {
+    signed
+  }
+  Ok([SendDatagram(sent, destination)])
+}

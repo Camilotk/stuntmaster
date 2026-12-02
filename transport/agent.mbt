@@ -206,15 +206,22 @@ pub async fn query_mapped_address(
 }
 
 ///|
-/// Sends one indication (RFC 8489 §6.2: never retransmitted, no response).
-/// Raises if the datagram cannot be sent.
+/// Sends one indication (RFC 8489 §6.2: never retransmitted, no response),
+/// signed when `credential` is `ShortTermWithUsername` (§9.1.2) and
+/// carrying FINGERPRINT when `fingerprint` is set (§7). Raises
+/// `InvalidAgentConfig` for a credential that cannot protect an indication,
+/// or if the datagram cannot be sent.
 pub async fn UdpAgent::indicate(
   self : UdpAgent,
   destination : @protocol.TransportAddress,
   stun_method : @protocol.Method,
   attributes : ArrayView[@protocol.AttributeFrame],
-) -> Result[Unit, @protocol.EncodeError] {
-  self.core.indicate(destination, stun_method, attributes)
+  credential~ : @engine.CredentialConfig = NoCredential,
+  fingerprint~ : Bool = false,
+) -> Result[Unit, @engine.StartTransactionError] {
+  self.core.indicate(
+    destination, stun_method, attributes, credential, fingerprint,
+  )
 }
 
 ///|

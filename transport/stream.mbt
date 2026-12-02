@@ -288,8 +288,16 @@ pub async fn StreamConnection::indicate(
   self : StreamConnection,
   stun_method : @protocol.Method,
   attributes : ArrayView[@protocol.AttributeFrame],
-) -> Result[Unit, @protocol.EncodeError] {
-  self.core.indicate(self.remote_address, stun_method, attributes)
+  credential~ : @engine.CredentialConfig = NoCredential,
+  fingerprint~ : Bool = false,
+) -> Result[Unit, @engine.StartTransactionError] {
+  self.core.indicate(
+    self.remote_address,
+    stun_method,
+    attributes,
+    credential,
+    fingerprint,
+  )
 }
 
 ///|

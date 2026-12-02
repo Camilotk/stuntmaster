@@ -720,11 +720,13 @@ fn retry_with_challenge(
 }
 
 ///|
-/// A request of `stun_method` carrying the caller's `attributes`, then
-/// USERNAME, then MESSAGE-INTEGRITY, then MESSAGE-INTEGRITY-SHA256 (the
-/// order `security_order.mbt` requires: no MESSAGE-INTEGRITY after -SHA256),
-/// per RFC 8489 §9.1.2.
+/// A request (or, with `message_class`, an indication) of `stun_method`
+/// carrying the caller's `attributes`, then USERNAME, then
+/// MESSAGE-INTEGRITY, then MESSAGE-INTEGRITY-SHA256 (the order
+/// `security_order.mbt` requires: no MESSAGE-INTEGRITY after -SHA256), per
+/// RFC 8489 §9.1.2.
 fn sign_short_term_with_username(
+  message_class~ : @protocol.MessageClass = Request,
   stun_method : @protocol.Method,
   transaction_id : @protocol.TransactionId,
   attributes : ArrayView[@protocol.AttributeFrame],
@@ -744,7 +746,7 @@ fn sign_short_term_with_username(
   let all = attributes.to_owned()
   all.push(username_frame)
   let encoded = match
-    build_request(stun_method, Request, transaction_id, all[:]) {
+    build_request(stun_method, message_class, transaction_id, all[:]) {
     Ok(value) => value
     Err(error) => return Err(EncodeFailed(error))
   }
