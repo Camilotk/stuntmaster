@@ -137,7 +137,7 @@ pub async fn UdpAgent::request(
   destination : @protocol.TransportAddress,
   stun_method : @protocol.Method,
   attributes : ArrayView[@protocol.AttributeFrame],
-  policy~ : @engine.RetransmissionPolicy = @engine.default_retransmission_policy,
+  policy? : @engine.RetransmissionPolicy,
   credential~ : @engine.CredentialConfig = NoCredential,
   fingerprint~ : Bool = false,
 ) -> Result[Response, TransactionFailure] {
@@ -183,11 +183,22 @@ pub(all) enum BindingFailure {
 pub async fn UdpAgent::binding(
   self : UdpAgent,
   server : @protocol.TransportAddress,
-  policy~ : @engine.RetransmissionPolicy = @engine.default_retransmission_policy,
+  policy? : @engine.RetransmissionPolicy,
   credential~ : @engine.CredentialConfig = NoCredential,
   fingerprint~ : Bool = false,
 ) -> Result[BindingResult, BindingFailure] {
   self.core.binding(server, policy, credential, fingerprint)
+}
+
+///|
+/// The RTO the next transaction to `destination` starts with when no
+/// `policy` is given: learned from round trips to its IP address (RFC 8489
+/// §6.2.1), 500 ms before any.
+pub fn UdpAgent::rto_ms(
+  self : UdpAgent,
+  destination : @protocol.TransportAddress,
+) -> Int32 {
+  self.core.rto_ms(destination)
 }
 
 ///|
@@ -197,7 +208,7 @@ pub async fn UdpAgent::binding(
 /// opened.
 pub async fn query_mapped_address(
   server : @protocol.TransportAddress,
-  policy~ : @engine.RetransmissionPolicy = @engine.default_retransmission_policy,
+  policy? : @engine.RetransmissionPolicy,
   credential~ : @engine.CredentialConfig = NoCredential,
   fingerprint~ : Bool = false,
 ) -> Result[@protocol.TransportAddress, BindingFailure] {
@@ -213,7 +224,7 @@ pub async fn query_mapped_address(
   )
   with_udp_agent(local_address, agent => {
     agent
-    .binding(server, policy~, credential~, fingerprint~)
+    .binding(server, policy?, credential~, fingerprint~)
     .map(result => result.mapped_address)
   })
 }

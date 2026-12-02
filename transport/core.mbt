@@ -65,6 +65,12 @@ priv struct Core {
   max_outstanding : Int32?
   /// Slots per destination, when limited.
   outstanding : Array[(@protocol.TransportAddress, Slots)]
+  /// RTO estimates per server IP (RFC 8489 §6.2.1), for transports that
+  /// retransmit (UDP); `None` on streams, which wait Ti instead.
+  rto : @engine.RtoCache?
+  /// When each pending transaction was first sent and how many requests it
+  /// has sent, for RTT samples (Karn: only single-send transactions count).
+  send_log : Array[(@protocol.TransactionId, Int64, Int32)]
   /// Long-term sessions by server and username (RFC 8489 §9.2.3.2: the
   /// client SHOULD cache them), so only the first request to a server pays
   /// the 401 round trip.
@@ -93,6 +99,12 @@ fn Core::new(
   {
     accept_rfc3489,
     sessions: [],
+    rto: if reliability is Unreliable {
+      Some(@engine.RtoCache::new())
+    } else {
+      None
+    },
+    send_log: [],
     max_outstanding,
     outstanding: [],
     // A `WireText` is already within SOFTWARE's limits, so this encodes.
@@ -119,7 +131,7 @@ async fn Core::request(
   destination : @protocol.TransportAddress,
   stun_method : @protocol.Method,
   attributes : ArrayView[@protocol.AttributeFrame],
-  policy : @engine.RetransmissionPolicy,
+  policy : @engine.RetransmissionPolicy?,
   credential : @engine.CredentialConfig,
   fingerprint : Bool,
 ) -> Result[Response, TransactionFailure] {
@@ -134,6 +146,16 @@ async fn Core::request(
   self.take_slot(destination)
   defer self.give_back_slot(destination)
   let session = self.session_for(destination, credential)
+  // Without an explicit policy, the schedule follows the RTO learned for
+  // this server (RFC 8489 §6.2.1).
+  let policy = match (policy, self.rto) {
+    (Some(policy), _) => policy
+    (None, Some(cache)) =>
+      @engine.RetransmissionPolicy::from_rto(
+        cache.rto_ms(destination, now_ms=@async.now()),
+      )
+    (None, None) => @engine.default_retransmission_policy
+  }
   self.ids.reserve(ids_per_transaction)
   // The transport may have closed while the CSPRNG was being read.
   if self.closed {
@@ -262,7 +284,7 @@ fn with_software(
 async fn Core::binding(
   self : Core,
   server : @protocol.TransportAddress,
-  policy : @engine.RetransmissionPolicy,
+  policy : @engine.RetransmissionPolicy?,
   credential : @engine.CredentialConfig,
   fingerprint : Bool,
 ) -> Result[BindingResult, BindingFailure] {
@@ -474,6 +496,9 @@ async fn Core::apply(
           OversizedMessage(size~, limit~) => Some(Oversized(size~, limit~))
           _ => Some(Failed(TransportFailure))
         }
+        if failure is None && driving is Some(id) {
+          self.note_send(id)
+        }
         if failure is Some(failure) && driving is Some(id) {
           // The engine ends the transaction as a transport failure; the
           // caller gets the more precise reason first.
@@ -563,7 +588,58 @@ fn Core::resolve(
   self.waiters.retain(entry => entry.0 != id)
   self.cancel_timers_of(id)
   self.remember_session(id, outcome)
+  self.learn_rto(id, outcome)
   self.engine.transactions().remove(id)
+}
+
+///|
+fn Core::note_send(self : Core, id : @protocol.TransactionId) -> Unit {
+  for i, entry in self.send_log {
+    if entry.0 == id {
+      self.send_log[i] = (id, entry.1, entry.2 + 1)
+      return
+    }
+  }
+  self.send_log.push((id, @async.now(), 1))
+}
+
+///|
+/// Feeds a finished transaction into the server's RTO estimate: the round
+/// trip of a success, unless more than one request went out (Karn's
+/// algorithm, RFC 8489 §6.2.1); a back-off for a timeout.
+fn Core::learn_rto(
+  self : Core,
+  id : @protocol.TransactionId,
+  outcome : Outcome,
+) -> Unit {
+  let entry = self.send_log.iter().find_first(entry => entry.0 == id)
+  self.send_log.retain(entry => entry.0 != id)
+  guard self.rto is Some(cache) &&
+    entry is Some((_, first_sent, sends)) &&
+    self.engine.transactions().find(id) is Some(transaction) else {
+    return
+  }
+  let now = @async.now()
+  match outcome {
+    Succeeded(_) =>
+      cache.record(
+        transaction.destination(),
+        (now - first_sent).to_int(),
+        retransmitted=sends > 1,
+        now_ms=now,
+      )
+    Ended(TimedOut) => cache.timed_out(transaction.destination(), now_ms=now)
+    Ended(_) => ()
+  }
+}
+
+///|
+/// The RTO the next transaction to `destination` would start with.
+fn Core::rto_ms(self : Core, destination : @protocol.TransportAddress) -> Int32 {
+  match self.rto {
+    Some(cache) => cache.rto_ms(destination, now_ms=@async.now())
+    None => @engine.default_initial_rto_ms
+  }
 }
 
 ///|
@@ -622,6 +698,7 @@ fn Core::abandon(self : Core, id : @protocol.TransactionId) -> Unit {
     // Cancelling produces only timer cancellations; no I/O is needed.
     let _ = self.engine.handle(TransactionCancelled(id))
     self.cancel_timers_of(id)
+    self.send_log.retain(entry => entry.0 != id)
     self.engine.transactions().remove(id)
   }
 }

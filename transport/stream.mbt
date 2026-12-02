@@ -264,7 +264,7 @@ pub async fn StreamConnection::request(
     self.remote_address,
     stun_method,
     attributes,
-    policy,
+    Some(policy),
     credential,
     fingerprint,
   )
@@ -279,7 +279,7 @@ pub async fn StreamConnection::binding(
   credential~ : @engine.CredentialConfig = NoCredential,
   fingerprint~ : Bool = false,
 ) -> Result[BindingResult, BindingFailure] {
-  self.core.binding(self.remote_address, policy, credential, fingerprint)
+  self.core.binding(self.remote_address, Some(policy), credential, fingerprint)
 }
 
 ///|

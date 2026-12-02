@@ -926,3 +926,60 @@ async test "the agent reuses a long-term session per server" {
   // 2 for the first (challenge + retry), then 1 each.
   assert_eq(requests.val, 4)
 }
+
+///|
+/// RFC 8489 §6.2.1: the RTO is estimated from measured round trips and
+/// cached per server, so a loopback server's RTO drops far below 500 ms.
+async test "the agent learns the RTO from round trips" {
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=@transport.binding_responder(@server.ServerConfig::new()),
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        assert_eq(client.rto_ms(server.local_address()), 500)
+        for _ in 0..<3 {
+          let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+            client.binding(server.local_address())
+          })
+          assert_true(result is Ok(_))
+        }
+        assert_true(client.rto_ms(server.local_address()) < 100)
+      })
+    },
+  )
+}
+
+///|
+/// The learned RTO drives retransmission: a lost request is resent after
+/// the small loopback RTO, not after 500 ms.
+async test "a learned RTO makes retransmissions faster" {
+  let seen = @ref.Ref::Ref(0)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=datagram => {
+      seen.val += 1
+      // Lose the first request of the last transaction.
+      if seen.val == 4 {
+        return Drop(IndicationReceived)
+      }
+      @server.process_binding_request(
+        datagram.data()[:],
+        datagram.source(),
+        @server.ServerConfig::new(),
+      )
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        for _ in 0..<3 {
+          assert_true(client.binding(server.local_address()) is Ok(_))
+        }
+        let started = @async.now()
+        let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.binding(server.local_address())
+        })
+        assert_true(result is Ok(_))
+        assert_true(@async.now() - started < 400L)
+      })
+    },
+  )
+}
