@@ -86,7 +86,7 @@ pub struct ServerConfig {
   // private fields
 }
 pub fn ServerConfig::fingerprint(Self) -> FingerprintPolicy
-pub fn ServerConfig::new(software? : @protocol.WireText, fingerprint? : FingerprintPolicy, additional_methods? : ArrayView[@protocol.Method], additional_known_attributes? : ArrayView[UInt32]) -> Self
+pub fn ServerConfig::new(software? : @protocol.WireText, fingerprint? : FingerprintPolicy, additional_methods? : ArrayView[@protocol.Method], additional_known_attributes? : ArrayView[UInt32], require_fingerprint? : Bool) -> Self
 pub fn ServerConfig::software(Self) -> @protocol.WireText?
 
 #derive(Eq, @debug.Debug)

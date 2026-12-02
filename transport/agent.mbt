@@ -34,7 +34,9 @@ pub struct UdpAgent {
 /// so one bad datagram cannot stop the agent. Cancellation still propagates.
 ///
 /// `additional_known_attributes` declares the usage's comprehension-required
-/// attributes, as for `@engine.Engine::new`. An IPv6 `local_address` is bound
+/// attributes and `require_fingerprint` makes FINGERPRINT mandatory on
+/// every message received (RFC 8489 §7), as for `@engine.Engine::new`. An
+/// IPv6 `local_address` is bound
 /// IPv6-only, so IPv4 peers are never reported as v4-mapped IPv6 addresses.
 ///
 /// Every STUN message sent — requests, retries, indications and responses —
@@ -62,10 +64,14 @@ pub async fn[X] with_udp_agent(
   on_indication? : async (@protocol.Message, Datagram) -> Unit,
   on_other? : async (Datagram) -> Unit,
   additional_known_attributes? : ArrayView[UInt32],
+  require_fingerprint~ : Bool = false,
   max_message_size? : Int32,
   software? : @protocol.WireText,
   max_outstanding~ : Int32? = Some(default_max_outstanding),
 ) -> X {
+  let new_engine = () => {
+    @engine.Engine::new(additional_known_attributes?, require_fingerprint~)
+  }
   if max_outstanding is Some(limit) && limit < 1 {
     raise InvalidAgentConfig("max_outstanding must be at least 1, or None")
   }
@@ -94,7 +100,7 @@ pub async fn[X] with_udp_agent(
         check_udp_size(bytes, datagram.source, max_message_size)
         socket.sendto(bytes, datagram.reply_to)
       },
-      additional_known_attributes,
+      new_engine,
       software,
       max_outstanding,
     )

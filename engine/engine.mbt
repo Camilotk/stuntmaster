@@ -9,14 +9,22 @@ pub struct Engine {
   /// engine speaks — it also governs indications, which belong to no
   /// transaction — so it lives here rather than in `OutboundRequest`.
   priv known_attributes : Array[UInt32]
+  /// Whether the usage requires FINGERPRINT on every message received
+  /// (RFC 8489 §7): a response or indication without one is discarded.
+  priv require_fingerprint : Bool
 }
 
 ///|
 /// An engine for plain RFC 8489, or — with `additional_known_attributes` —
 /// for a usage that adds attribute types (ICE's PRIORITY, TURN's LIFETIME,
 /// ...). The extra types are added to RFC 8489's, never instead of them.
+///
+/// `require_fingerprint` is for a usage that uses the FINGERPRINT
+/// mechanism (RFC 8489 §7; ICE does): a received message must carry a
+/// FINGERPRINT that verifies. Otherwise one is checked only when present.
 pub fn Engine::new(
   additional_known_attributes~ : ArrayView[UInt32] = [],
+  require_fingerprint~ : Bool = false,
 ) -> Engine {
   let known_attributes : Array[UInt32] = []
   for attribute_type in @protocol.rfc8489_attribute_types {
@@ -25,7 +33,11 @@ pub fn Engine::new(
   for attribute_type in additional_known_attributes {
     known_attributes.push(attribute_type)
   }
-  Engine::{ transactions: TransactionMap::new(), known_attributes, }
+  Engine::{
+    transactions: TransactionMap::new(),
+    known_attributes,
+    require_fingerprint,
+  }
 }
 
 ///|

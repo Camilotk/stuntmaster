@@ -99,7 +99,7 @@ pub struct Engine {
   // private fields
 }
 pub fn Engine::handle(Self, Event) -> Array[Effect]
-pub fn Engine::new(additional_known_attributes? : ArrayView[UInt32]) -> Self
+pub fn Engine::new(additional_known_attributes? : ArrayView[UInt32], require_fingerprint? : Bool) -> Self
 pub fn Engine::transactions(Self) -> TransactionMap
 
 #derive(Eq, @debug.Debug)

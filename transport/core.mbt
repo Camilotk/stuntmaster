@@ -78,7 +78,7 @@ fn Core::new(
   reliability : @engine.TransportReliability,
   send : async (Bytes, @protocol.TransportAddress) -> Unit,
   reply : async (Bytes, Datagram) -> Unit,
-  additional_known_attributes : ArrayView[UInt32]?,
+  new_engine : () -> @engine.Engine,
   software : @protocol.WireText?,
   max_outstanding : Int32?,
 ) -> Core {
@@ -89,7 +89,7 @@ fn Core::new(
     software: software.map(text => {
       @protocol.encode_text_attribute(Software(text)).unwrap()
     }),
-    engine: @engine.Engine::new(additional_known_attributes?),
+    engine: new_engine(),
     ids: SecureIdPool::new(),
     spawn,
     timers: [],

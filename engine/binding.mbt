@@ -75,7 +75,7 @@ fn Engine::handle_message_received(
     Ok(decoded) => decoded.processing_view()
     Err(_) => return []
   }
-  if !fingerprint_acceptable(message, bytes) {
+  if !fingerprint_acceptable(message, bytes, self.require_fingerprint) {
     []
   } else if message.header().message_class() == @protocol.Indication {
     indication_effects(message, self.known_attributes)
@@ -126,9 +126,13 @@ fn integrity_rejected(transaction : Transaction) -> Array[Effect] {
 /// RFC 8489 §6.3, §7: a FINGERPRINT, when present, must verify — a mismatch
 /// means the datagram is corrupted or belongs to a multiplexed protocol, so
 /// it must not touch any transaction. An absent FINGERPRINT is accepted.
-fn fingerprint_acceptable(message : @protocol.Message, bytes : Bytes) -> Bool {
+fn fingerprint_acceptable(
+  message : @protocol.Message,
+  bytes : Bytes,
+  required : Bool,
+) -> Bool {
   match message.find_attribute(@protocol.attribute_fingerprint) {
-    None => true
+    None => !required
     Some(_) => @protocol.verify_fingerprint(bytes[:]) is Ok(_)
   }
 }

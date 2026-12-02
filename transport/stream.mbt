@@ -335,7 +335,7 @@ fn new_stream_connection(
   stream : Stream,
   framer : StreamFramer,
   handlers : Handlers,
-  additional_known_attributes : ArrayView[UInt32]?,
+  new_engine : () -> @engine.Engine,
   software : @protocol.WireText?,
   spawn : (async () -> Unit) -> @async.Task[Unit],
 ) -> StreamConnection {
@@ -353,7 +353,7 @@ fn new_stream_connection(
     Reliable,
     send,
     (message, _) => send(message, stream.remote_address),
-    additional_known_attributes,
+    new_engine,
     software,
     // A stream's own flow control limits it (RFC 8489 §6.2).
     None,
@@ -473,8 +473,12 @@ pub async fn[X] with_tcp_connection(
   on_indication? : async (@protocol.Message, Datagram) -> Unit,
   on_other? : async (Datagram) -> Unit,
   additional_known_attributes? : ArrayView[UInt32],
+  require_fingerprint~ : Bool = false,
   software? : @protocol.WireText,
 ) -> X {
+  let new_engine = () => {
+    @engine.Engine::new(additional_known_attributes?, require_fingerprint~)
+  }
   let remote_socket_address = to_socket_addr(remote)
   let tcp = @async.with_timeout(connect_timeout_ms, () => {
     @socket.Tcp::connect(remote_socket_address)
@@ -485,7 +489,7 @@ pub async fn[X] with_tcp_connection(
     stream,
     framer,
     Handlers::{ on_request, on_indication, on_other, },
-    additional_known_attributes,
+    new_engine,
     software,
     f,
   )
@@ -531,8 +535,12 @@ pub async fn[X] with_tls_connection(
   on_indication? : async (@protocol.Message, Datagram) -> Unit,
   on_other? : async (Datagram) -> Unit,
   additional_known_attributes? : ArrayView[UInt32],
+  require_fingerprint~ : Bool = false,
   software? : @protocol.WireText,
 ) -> X {
+  let new_engine = () => {
+    @engine.Engine::new(additional_known_attributes?, require_fingerprint~)
+  }
   let remote_socket_address = to_socket_addr(remote)
   let (tcp, tls) = @async.with_timeout(connect_timeout_ms, () => {
     let tcp = @socket.Tcp::connect(remote_socket_address)
@@ -570,7 +578,7 @@ pub async fn[X] with_tls_connection(
     stream,
     framer,
     Handlers::{ on_request, on_indication, on_other, },
-    additional_known_attributes,
+    new_engine,
     software,
     f,
   )
@@ -588,7 +596,7 @@ async fn[X] run_client_stream(
   stream : Stream,
   framer : StreamFramer,
   handlers : Handlers,
-  additional_known_attributes : ArrayView[UInt32]?,
+  new_engine : () -> @engine.Engine,
   software : @protocol.WireText?,
   f : async (StreamConnection) -> X,
 ) -> X {
@@ -597,7 +605,7 @@ async fn[X] run_client_stream(
       stream,
       framer,
       handlers,
-      additional_known_attributes,
+      new_engine,
       software,
       task => group.spawn(task, no_wait=true, allow_failure=true),
     )
@@ -630,8 +638,12 @@ pub async fn[X] with_tcp_server(
   on_other? : async (Datagram) -> Unit,
   on_connection? : async (StreamConnection) -> Unit,
   additional_known_attributes? : ArrayView[UInt32],
+  require_fingerprint~ : Bool = false,
   software? : @protocol.WireText,
 ) -> X {
+  let new_engine = () => {
+    @engine.Engine::new(additional_known_attributes?, require_fingerprint~)
+  }
   let listener = @socket.TcpServer(
     to_socket_addr(local_address),
     dual_stack=false,
@@ -650,7 +662,7 @@ pub async fn[X] with_tcp_server(
               stream,
               framer,
               handlers,
-              additional_known_attributes,
+              new_engine,
               software,
               task => {
                 connection_group.spawn(task, no_wait=true, allow_failure=true)

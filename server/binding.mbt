@@ -25,6 +25,9 @@ pub struct ServerConfig {
   /// Comprehension-required attribute types this server understands: RFC
   /// 8489's plus the usage's.
   priv known_attributes : Array[UInt32]
+  /// Whether every message received must carry a FINGERPRINT (RFC 8489
+  /// §7).
+  priv require_fingerprint : Bool
 }
 
 ///|
@@ -38,11 +41,17 @@ pub struct ServerConfig {
 /// any other method; a usage's own handler admits those with
 /// `admit_request` / `admit_short_term_request` / `admit_long_term_request`
 /// and replies through the `AdmittedRequest`.
+///
+/// `require_fingerprint` is for a usage that uses the FINGERPRINT mechanism
+/// (RFC 8489 §7): a request or indication without a FINGERPRINT that
+/// verifies is dropped (`BadFingerprint`). Otherwise one is checked only
+/// when present.
 pub fn ServerConfig::new(
   software? : @protocol.WireText,
   fingerprint~ : FingerprintPolicy = MirrorRequest,
   additional_methods~ : ArrayView[@protocol.Method] = [],
   additional_known_attributes~ : ArrayView[UInt32] = [],
+  require_fingerprint~ : Bool = false,
 ) -> ServerConfig {
   let methods : Array[@protocol.Method] = []
   for stun_method in supported_methods {
@@ -58,7 +67,13 @@ pub fn ServerConfig::new(
   for attribute_type in additional_known_attributes {
     known_attributes.push(attribute_type)
   }
-  ServerConfig::{ software, fingerprint, methods, known_attributes, }
+  ServerConfig::{
+    software,
+    fingerprint,
+    methods,
+    known_attributes,
+    require_fingerprint,
+  }
 }
 
 ///|

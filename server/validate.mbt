@@ -28,7 +28,8 @@ pub(all) enum IgnoreReason {
   /// The method is not one the server supports (§6.3 discards these
   /// silently — no error code is defined for an unknown method).
   UnsupportedMethod(@protocol.Method)
-  /// A FINGERPRINT is present but does not verify (§6.3, §7).
+  /// A FINGERPRINT is present but does not verify, or is absent while
+  /// `ServerConfig` requires one (§6.3, §7).
   BadFingerprint
   /// An indication with unknown comprehension-required attributes
   /// (§6.3.2: discarded and processing ceases).
@@ -82,9 +83,11 @@ pub fn classify_inbound(
   if !config.methods.contains(header.stun_method()) {
     return Ignore(UnsupportedMethod(header.stun_method()))
   }
-  if message.find_attribute(@protocol.attribute_fingerprint) is Some(_) &&
-    @protocol.verify_fingerprint(datagram) is Err(_) {
-    return Ignore(BadFingerprint)
+  match message.find_attribute(@protocol.attribute_fingerprint) {
+    Some(_) if @protocol.verify_fingerprint(datagram) is Err(_) =>
+      return Ignore(BadFingerprint)
+    None if config.require_fingerprint => return Ignore(BadFingerprint)
+    _ => ()
   }
   let unknown = message.unknown_comprehension_required(config.known_attributes)
   match (header.message_class(), unknown) {

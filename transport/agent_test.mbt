@@ -722,3 +722,25 @@ async test "indications can be signed with a short-term credential" {
     },
   )
 }
+
+///|
+async fn strict_binding(server_fingerprint : @server.FingerprintPolicy) -> Bool {
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=@transport.binding_responder(
+      @server.ServerConfig::new(fingerprint=server_fingerprint),
+    ),
+    server => {
+      @transport.with_udp_agent(loopback_v4(), require_fingerprint=true, client => {
+        client.binding(server.local_address(), policy=quick_policy()) is Ok(_)
+      })
+    },
+  )
+}
+
+///|
+/// RFC 8489 §7: a usage that uses FINGERPRINT checks that it is present.
+async test "an agent requiring FINGERPRINT ignores responses without one" {
+  assert_false(strict_binding(NeverFingerprint))
+  assert_true(strict_binding(AlwaysFingerprint))
+}
