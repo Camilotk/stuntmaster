@@ -168,6 +168,8 @@ pub fn parse_attribute_frames(BytesView) -> Result[Array[AttributeFrame], Decode
 
 pub fn parse_nonce_cookie(WireText) -> SecurityFeatures?
 
+pub fn parse_stun_uri(StringView) -> Result[StunUri, StunUriError]
+
 pub let password_algorithm_md5 : UInt32
 
 pub let password_algorithm_sha256 : UInt32
@@ -341,6 +343,7 @@ pub struct Ipv4Address {
 }
 pub fn Ipv4Address::bytes(Self) -> Bytes
 pub fn Ipv4Address::from_bytes(Bytes) -> Result[Self, AddressError]
+pub fn Ipv4Address::parse(StringView) -> Self?
 
 #derive(Eq, @debug.Debug)
 pub struct Ipv6Address {
@@ -348,6 +351,7 @@ pub struct Ipv6Address {
 }
 pub fn Ipv6Address::bytes(Self) -> Bytes
 pub fn Ipv6Address::from_bytes(Bytes) -> Result[Self, AddressError]
+pub fn Ipv6Address::parse(StringView) -> Self?
 
 pub struct LongTermCredentialKey {
   bytes : Bytes
@@ -498,6 +502,37 @@ pub(all) enum StreamFrame {
   NeedMore(Int32)
   Complete(Int32)
   Invalid(DecodeError)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StunHost {
+  HostAddress(IpAddress)
+  HostName(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StunScheme {
+  Stun
+  Stuns
+}
+
+#derive(Eq, @debug.Debug)
+pub struct StunUri {
+  scheme : StunScheme
+  host : StunHost
+  port : Port
+}
+pub fn StunUri::host(Self) -> StunHost
+pub fn StunUri::port(Self) -> Port
+pub fn StunUri::scheme(Self) -> StunScheme
+pub fn StunUri::transport_address(Self) -> TransportAddress?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StunUriError {
+  UnknownScheme
+  InvalidHost
+  InvalidPort
+  StunsWithIpAddress
 }
 
 #derive(Eq, @debug.Debug)
