@@ -55,7 +55,10 @@ test "binding error response fails the transaction" {
   let effects = engine.handle(@engine.MessageReceived(response))
   @test.assert_eq(effects.length(), 2)
   match effects[1] {
-    @engine.EmitProtocolError(transaction_id, @engine.ServerError(error_code)) => {
+    @engine.EmitProtocolError(
+      transaction_id,
+      @engine.ServerError(error_code, _),
+    ) => {
       @test.assert_eq(transaction_id, handle.transaction_id())
       @test.assert_eq(error_code.code(), 400U)
     }

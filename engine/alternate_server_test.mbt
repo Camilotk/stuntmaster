@@ -120,7 +120,10 @@ test "an unauthenticated 300 fails the transaction without redirecting" {
   )
   @test.assert_eq(effects.length(), 2)
   match effects[1] {
-    @engine.EmitProtocolError(transaction_id, @engine.ServerError(error_code)) => {
+    @engine.EmitProtocolError(
+      transaction_id,
+      @engine.ServerError(error_code, _),
+    ) => {
       @test.assert_eq(transaction_id, id)
       @test.assert_eq(error_code.code(), 300U)
     }
@@ -181,7 +184,10 @@ test "a long-term 300 before any challenge does not redirect" {
   )
   @test.assert_eq(effects.length(), 2)
   match effects[1] {
-    @engine.EmitProtocolError(transaction_id, @engine.ServerError(error_code)) => {
+    @engine.EmitProtocolError(
+      transaction_id,
+      @engine.ServerError(error_code, _),
+    ) => {
       @test.assert_eq(transaction_id, id)
       @test.assert_eq(error_code.code(), 300U)
     }

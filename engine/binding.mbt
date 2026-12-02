@@ -209,9 +209,25 @@ fn extract_error_reason(
         Ok(alternate) => TryAlternate(alternate)
         Err(_) => MalformedResponse
       }
-    Some(error_code) => ServerError(error_code)
+    Some(error_code) => ServerError(error_code, message)
     None => MalformedResponse
   }
+}
+
+///|
+/// The attribute types a 420 (Unknown Attribute) error response lists in
+/// its UNKNOWN-ATTRIBUTES attribute (RFC 8489 §6.3.4, §14.9), from the
+/// message a `ServerError` carries. `None` when the attribute is absent or
+/// does not decode.
+pub fn extract_unknown_attributes(
+  message : @protocol.Message,
+) -> Array[UInt32]? {
+  guard message.find_attribute(@protocol.attribute_unknown_attributes)
+    is Some(frame) &&
+    @protocol.decode_unknown_attributes(frame) is Ok(list) else {
+    return None
+  }
+  Some(list.values().iter().to_array())
 }
 
 ///|

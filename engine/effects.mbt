@@ -3,8 +3,12 @@
 /// `Effect::EmitSuccess`.
 #derive(Eq, @debug.Debug)
 pub(all) enum ProtocolErrorReason {
-  /// The server returned a STUN error response; `ERROR-CODE` decoded cleanly.
-  ServerError(@protocol.ErrorCode)
+  /// The server returned a STUN error response; `ERROR-CODE` decoded
+  /// cleanly. The response itself (its processing view, RFC 8489 §9) is
+  /// carried too, like `EmitSuccess`'s: the usage decides what its other
+  /// attributes mean — a 420's UNKNOWN-ATTRIBUTES
+  /// (`extract_unknown_attributes`), or a usage's own.
+  ServerError(@protocol.ErrorCode, @protocol.Message)
   /// A response correlated to the transaction but could not be decoded
   /// (e.g. an error response missing/mangling `ERROR-CODE`).
   MalformedResponse

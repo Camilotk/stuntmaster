@@ -184,7 +184,7 @@ test "no retry when the cookie advertises algorithms but none are listed" {
   )
   @test.assert_eq(effects.length(), 2)
   assert_true(
-    effects[1] is @engine.EmitProtocolError(_, @engine.ServerError(_)),
+    effects[1] is @engine.EmitProtocolError(_, @engine.ServerError(_, _)),
   )
   @test.assert_eq(
     engine.transactions().find(id).unwrap().state(),
@@ -204,7 +204,7 @@ test "no retry when no offered algorithm is supported" {
     ),
   )
   assert_true(
-    effects[1] is @engine.EmitProtocolError(_, @engine.ServerError(_)),
+    effects[1] is @engine.EmitProtocolError(_, @engine.ServerError(_, _)),
   )
 }
 

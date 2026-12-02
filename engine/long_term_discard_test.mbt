@@ -80,7 +80,7 @@ test "a signed 400 after the challenge fails the long-term transaction" {
   let effects = engine.handle(@engine.MessageReceived(signed))
   @test.assert_eq(effects.length(), 2)
   match effects[1] {
-    @engine.EmitProtocolError(_, @engine.ServerError(error_code)) =>
+    @engine.EmitProtocolError(_, @engine.ServerError(error_code, _)) =>
       @test.assert_eq(error_code.code(), 400U)
     _ => fail("expected ServerError(400)")
   }
@@ -123,7 +123,7 @@ test "the same response without the password-algorithms bit fails normally" {
   )
   @test.assert_eq(effects.length(), 2)
   assert_true(
-    effects[1] is @engine.EmitProtocolError(_, @engine.ServerError(_)),
+    effects[1] is @engine.EmitProtocolError(_, @engine.ServerError(_, _)),
   )
 }
 
@@ -147,7 +147,7 @@ test "the 400 discard rule is long-term only" {
   )
   @test.assert_eq(effects.length(), 2)
   match effects[1] {
-    @engine.EmitProtocolError(_, @engine.ServerError(error_code)) =>
+    @engine.EmitProtocolError(_, @engine.ServerError(error_code, _)) =>
       @test.assert_eq(error_code.code(), 400U)
     _ => fail("expected ServerError(400)")
   }
@@ -173,7 +173,7 @@ test "a 400 carrying an integrity attribute is not discarded before the challeng
   let effects = engine.handle(@engine.MessageReceived(with_integrity))
   @test.assert_eq(effects.length(), 2)
   match effects[1] {
-    @engine.EmitProtocolError(_, @engine.ServerError(error_code)) =>
+    @engine.EmitProtocolError(_, @engine.ServerError(error_code, _)) =>
       @test.assert_eq(error_code.code(), 400U)
     _ => fail("expected ServerError(400)")
   }

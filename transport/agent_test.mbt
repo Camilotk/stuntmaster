@@ -118,7 +118,7 @@ async test "an error response fails the transaction with its code" {
         let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
           client.request(server.local_address(), Binding, [])
         })
-        guard result is Err(Failed(ServerError(code))) else {
+        guard result is Err(Failed(ServerError(code, _))) else {
           fail("expected a 487, got \{@debug.to_string(result.map(_ => ()))}")
         }
         assert_eq(code.code(), 487)

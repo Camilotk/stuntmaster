@@ -19,6 +19,8 @@ pub fn extract_alternate_server(@protocol.Message) -> Result[AlternateServer, Al
 
 pub fn extract_mapped_address(@protocol.TransactionId, @protocol.Message) -> Result[@protocol.TransportAddress, MappedAddressError]
 
+pub fn extract_unknown_attributes(@protocol.Message) -> Array[UInt32]?
+
 pub let reliable_transport_policy : RetransmissionPolicy
 
 pub fn send_binding_indication(() -> @protocol.TransactionId, @protocol.TransportAddress, ArrayView[@protocol.AttributeFrame]) -> Result[Array[Effect], @protocol.EncodeError]
@@ -137,7 +139,7 @@ pub fn OutboundRequest::with_transport_reliability(Self, TransportReliability) -
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProtocolErrorReason {
-  ServerError(@protocol.ErrorCode)
+  ServerError(@protocol.ErrorCode, @protocol.Message)
   MalformedResponse
   TransportFailure
   AuthenticationFailed
