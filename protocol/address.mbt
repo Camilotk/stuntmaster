@@ -204,6 +204,38 @@ pub fn encode_xor_mapped_address_attribute(
 }
 
 ///|
+/// Encodes `address` XOR-ed against the magic cookie and `transaction_id`
+/// (RFC 8489 §14.2) as an attribute of `attribute_type` — for a usage's own
+/// XOR-encoded address attributes, such as TURN's XOR-PEER-ADDRESS and
+/// XOR-RELAYED-ADDRESS (RFC 8656), which share XOR-MAPPED-ADDRESS's format.
+pub fn encode_xor_address_attribute(
+  attribute_type : UInt32,
+  address : TransportAddress,
+  transaction_id : TransactionId,
+) -> Result[AttributeFrame, AddressError] {
+  match encode_xor_mapped_address(address, transaction_id) {
+    Ok(bytes) => Ok(AttributeFrame::{ attribute_type, value: bytes[:], })
+    Err(error) => Err(error)
+  }
+}
+
+///|
+/// Decodes an XOR-encoded address attribute of `attribute_type` (see
+/// `encode_xor_address_attribute`); a frame of another type is
+/// `UnexpectedAddressAttribute`. Use the transaction id of the message the
+/// frame came from.
+pub fn decode_xor_address_attribute(
+  attribute_type : UInt32,
+  frame : AttributeFrame,
+  transaction_id : TransactionId,
+) -> Result[TransportAddress, AddressError] {
+  if frame.attribute_type != attribute_type {
+    return Err(UnexpectedAddressAttribute)
+  }
+  decode_xor_mapped_address(frame.value, transaction_id)
+}
+
+///|
 pub fn decode_alternate_server(
   frame : AttributeFrame,
 ) -> Result[TransportAddress, AddressError] {
