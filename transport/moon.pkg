@@ -2,6 +2,7 @@ import {
   "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/async/socket",
+  "moonbitlang/async/tls",
   "Camilotk/stuntmaster/protocol",
   "Camilotk/stuntmaster/engine",
   "Camilotk/stuntmaster/server",
@@ -17,4 +18,5 @@ supported_targets = "+native"
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/ref",
+  "moonbitlang/async/process",
 } for "wbtest"

@@ -57,7 +57,7 @@ async test "RFC 4571 frames are reassembled and unwrapped" {
   for chunk in [1, 2, 5, 100] {
     assert_eq(
       frames_of(stream, chunk, rfc4571_framer()),
-      [b"abc", b"", b"Z"],
+      [b"abc", b"Z"],
       msg="chunk \{chunk}",
     )
   }
@@ -103,9 +103,17 @@ async test "an incomplete frame cannot buffer without bound" {
 
 ///|
 async test "many small frames in one read are all delivered in order" {
-  // 32 768 empty RFC 4571 frames, then one carrying a marker.
-  let stream = concat_bytes(Bytes::make(0x10000, 0), b"\x00\x01!")
+  // 32 768 empty RFC 4571 frames (keepalives, skipped), then 1 000 one-byte
+  // frames.
+  let ones = Bytes::makei(3000, i => {
+    match i % 3 {
+      0 => b'\x00'
+      1 => b'\x01'
+      _ => (i / 3 % 256).to_byte()
+    }
+  })
+  let stream = concat_bytes(Bytes::make(0x10000, 0), ones)
   let frames = frames_of(stream, 0x10000, rfc4571_framer())
-  assert_eq(frames.length(), 0x8000 + 1)
-  assert_eq(frames[frames.length() - 1], b"!")
+  assert_eq(frames.length(), 1000)
+  assert_eq(frames[999], b"\xe7")
 }

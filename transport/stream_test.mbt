@@ -279,3 +279,20 @@ async test "a server handler can close its connection" {
     },
   )
 }
+
+///|
+async test "sending on a closed TCP connection raises StreamClosed" {
+  @transport.with_tcp_server(loopback_v4(), server => {
+    @transport.with_tcp_connection(server, connection => {
+      connection.close()
+      let raised = try {
+        connection.send_raw(b"after close")
+        false
+      } catch {
+        @transport.StreamClosed => true
+        _ => false
+      }
+      assert_true(raised)
+    })
+  })
+}

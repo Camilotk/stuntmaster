@@ -108,6 +108,70 @@ pub fn rfc4571_framer() -> StreamFramer {
 pub suberror FrameTooLarge
 
 ///|
+/// Raised when sending on a stream connection that is closed.
+#derive(Debug)
+pub suberror StreamClosed
+
+///|
+/// Guards a connection's socket (and TLS session) against use after close.
+/// Reads and writes run through `guarded`, which refuses them once the
+/// session is closed and counts those in flight. `close` shuts the socket at
+/// once — which wakes a writer parked on a full send buffer — but releases
+/// the session (`SSL_free`) only when no read or write is still inside it:
+/// freeing it under one would be a use-after-free in OpenSSL.
+priv struct Session {
+  mut closed : Bool
+  mut active : Int32
+  mut released : Bool
+  /// Frees the session (TLS: `Tls::close`; TCP: nothing).
+  release : () -> Unit
+  /// Closes the socket.
+  close_socket : () -> Unit
+}
+
+///|
+fn Session::new(release : () -> Unit, close_socket : () -> Unit) -> Session {
+  { closed: false, active: 0, released: false, release, close_socket, }
+}
+
+///|
+async fn[T] Session::guarded(self : Session, operation : async () -> T) -> T {
+  if self.closed {
+    raise StreamClosed
+  }
+  self.active += 1
+  defer {
+    self.active -= 1
+    self.release_if_idle()
+  }
+  operation()
+}
+
+///|
+fn Session::release_if_idle(self : Session) -> Unit {
+  if self.closed && self.active == 0 && !self.released {
+    self.released = true
+    (self.release)()
+  }
+}
+
+///|
+fn Session::close(self : Session) -> Unit {
+  if self.closed {
+    return
+  }
+  self.closed = true
+  if self.active == 0 {
+    // The usual order: the session first, then its socket.
+    self.release_if_idle()
+    (self.close_socket)()
+  } else {
+    // Wake whatever is parked on the socket; the last one out releases.
+    (self.close_socket)()
+  }
+}
+
+///|
 /// The most bytes a stream may buffer while a frame is incomplete: a
 /// maximal STUN message (20 + 65 535 bytes) with room to spare. A framer
 /// that never completes a frame cannot make the connection buffer without
@@ -133,6 +197,10 @@ pub struct StreamConnection {
   priv remote_address : @protocol.TransportAddress
   priv protocol : TransportProtocol
   priv close_stream : () -> Unit
+  priv finish_stream : async () -> Unit
+  /// Serialises writes: concurrent transactions and handlers must not
+  /// interleave partial frames.
+  priv writing : @async.Mutex
   /// The task reading the stream; cancelled by `close`, since closing the
   /// socket does not wake a pending read.
   priv mut receive_task : @async.Task[Unit]?
@@ -162,10 +230,22 @@ pub fn StreamConnection::protocol(self : StreamConnection) -> TransportProtocol 
 /// `Failed(TransportFailure)`.
 pub fn StreamConnection::close(self : StreamConnection) -> Unit {
   self.core.shut_down()
-  (self.close_stream)()
+  // Closing the socket does not wake a pending read, so the receive task is
+  // cancelled too. The stream's `Session` keeps a TLS session alive until
+  // that read has unwound.
   if self.receive_task is Some(task) {
     task.cancel()
   }
+  (self.close_stream)()
+}
+
+///|
+/// Ends the session cleanly (TLS close_notify) once no frame is being
+/// written.
+async fn StreamConnection::finish(self : StreamConnection) -> Unit {
+  self.writing.acquire()
+  defer self.writing.release()
+  (self.finish_stream)()
 }
 
 ///|
@@ -228,6 +308,10 @@ pub async fn StreamConnection::send_raw(
 priv struct Stream {
   read : async () -> Bytes?
   write : async (Bytes) -> Unit
+  /// Ends the session cleanly when the user is done (TLS close_notify);
+  /// best effort, bounded in time.
+  finish : async () -> Unit
+  /// Idempotent and safe while a read or write is in flight (`Session`).
   close : () -> Unit
   local_address : @protocol.TransportAddress
   remote_address : @protocol.TransportAddress
@@ -267,6 +351,8 @@ fn new_stream_connection(
     remote_address: stream.remote_address,
     protocol: stream.protocol,
     close_stream: stream.close,
+    finish_stream: stream.finish,
+    writing,
     receive_task: None,
   }
 }
@@ -336,7 +422,10 @@ async fn read_frames(
           let payload_start = start + payload_offset
           let payload = pending[payload_start:payload_start + payload_length].to_owned()
           start = start + consumed
-          deliver(payload)
+          // An empty frame (an RFC 4571 keepalive) carries no message.
+          if payload_length > 0 {
+            deliver(payload)
+          }
         }
       }
     }
@@ -366,20 +455,130 @@ pub async fn[X] with_tcp_connection(
   remote : @protocol.TransportAddress,
   f : async (StreamConnection) -> X,
   framer~ : StreamFramer = stun_framer(),
+  connect_timeout_ms~ : Int32 = default_connect_timeout_ms,
   on_request? : async (Datagram) -> @server.ServerOutcome,
   on_indication? : async (@protocol.Message, Datagram) -> Unit,
   on_other? : async (Datagram) -> Unit,
   additional_known_attributes? : ArrayView[UInt32],
 ) -> X {
   let remote_socket_address = to_socket_addr(remote)
-  let tcp = @socket.Tcp::connect(remote_socket_address)
+  let tcp = @async.with_timeout(connect_timeout_ms, () => {
+    @socket.Tcp::connect(remote_socket_address)
+  })
+  let stream = tcp_stream(tcp, remote_socket_address, remote)
+  defer (stream.close)()
+  run_client_stream(
+    stream,
+    framer,
+    Handlers::{ on_request, on_indication, on_other, },
+    additional_known_attributes,
+    f,
+  )
+}
+
+///|
+/// How long `with_tcp_connection` and `with_tls_connection` wait for the
+/// connection (and the TLS handshake) by default. No transaction exists
+/// yet, so RFC 8489's Ti does not bound this wait.
+pub let default_connect_timeout_ms : Int32 = 10000
+
+///|
+/// Which certificate authorities a TLS client trusts.
+#derive(Eq, Debug)
+pub(all) enum TlsTrust {
+  /// The operating system's trust store.
+  SystemRoots
+  /// The CA certificates in a PEM file (a private deployment, tests).
+  CustomCaFile(String)
+}
+
+///|
+/// Connects to `remote` over TLS (a `stuns` server, RFC 8489 §6.2.3 and
+/// §8.1) and runs `f` with a STUN agent on the connection, as
+/// `with_tcp_connection` does over TCP.
+///
+/// The server's certificate must chain to `trust` and match `host`
+/// (RFC 6125 via OpenSSL's host check; `host` is also sent as SNI), so the
+/// host name is required: RFC 8489 §8.1 rejects a `stuns` URI that names an
+/// IP address. Raises if the connection or the TLS handshake fails —
+/// including on an untrusted or mismatched certificate.
+///
+/// The TLS versions and cipher suites are `moonbitlang/async`'s OpenSSL
+/// defaults; it offers no way to restrict them further (BCP 195).
+pub async fn[X] with_tls_connection(
+  remote : @protocol.TransportAddress,
+  host : String,
+  f : async (StreamConnection) -> X,
+  trust~ : TlsTrust = SystemRoots,
+  framer~ : StreamFramer = stun_framer(),
+  connect_timeout_ms~ : Int32 = default_connect_timeout_ms,
+  on_request? : async (Datagram) -> @server.ServerOutcome,
+  on_indication? : async (@protocol.Message, Datagram) -> Unit,
+  on_other? : async (Datagram) -> Unit,
+  additional_known_attributes? : ArrayView[UInt32],
+) -> X {
+  let remote_socket_address = to_socket_addr(remote)
+  let (tcp, tls) = @async.with_timeout(connect_timeout_ms, () => {
+    let tcp = @socket.Tcp::connect(remote_socket_address)
+    errdefer tcp.close()
+    let tls = @tls.Tls::client(
+      tcp,
+      host~,
+      trust=match trust {
+        SystemRoots => SystemRoot
+        CustomCaFile(path) => CustomPemFile(path)
+      },
+    )
+    (tcp, tls)
+  })
+  let session = Session::new(() => tls.close(), () => tcp.close())
+  let stream : Stream = {
+    read: () => session.guarded(() => tls.read_some(max_len=stream_read_chunk)),
+    write: bytes => session.guarded(() => tls.write(bytes)),
+    // close_notify, so the server does not see a truncated session.
+    finish: () => {
+      let _ = @async.with_timeout_opt(tls_shutdown_timeout_ms, () => {
+        session.guarded(() => tls.shutdown()) catch {
+          _ => ()
+        }
+      })
+    },
+    close: () => session.close(),
+    local_address: from_socket_addr(tcp.addr),
+    remote_address: remote,
+    remote_socket_address,
+    protocol: Tls,
+  }
+  defer (stream.close)()
+  run_client_stream(
+    stream,
+    framer,
+    Handlers::{ on_request, on_indication, on_other, },
+    additional_known_attributes,
+    f,
+  )
+}
+
+///|
+/// How long a TLS close_notify may take before the connection is simply
+/// closed.
+let tls_shutdown_timeout_ms : Int32 = 1000
+
+///|
+/// Runs `f` with an agent on a connected client stream; the stream is
+/// closed when `f` returns.
+async fn[X] run_client_stream(
+  stream : Stream,
+  framer : StreamFramer,
+  handlers : Handlers,
+  additional_known_attributes : ArrayView[UInt32]?,
+  f : async (StreamConnection) -> X,
+) -> X {
   @async.with_task_group(group => {
-    group.add_defer(() => tcp.close())
-    let stream = tcp_stream(tcp, remote_socket_address, remote)
     let connection = new_stream_connection(
       stream,
       framer,
-      Handlers::{ on_request, on_indication, on_other, },
+      handlers,
       additional_known_attributes,
       task => group.spawn(task, no_wait=true, allow_failure=true),
     )
@@ -389,7 +588,9 @@ pub async fn[X] with_tcp_connection(
         no_wait=true,
       ),
     )
-    f(connection)
+    let result = f(connection)
+    connection.finish()
+    result
   })
 }
 
@@ -462,10 +663,12 @@ fn tcp_stream(
   remote_socket_address : @socket.Addr,
   remote_address : @protocol.TransportAddress,
 ) -> Stream raise {
+  let session = Session::new(() => (), () => tcp.close())
   {
-    read: () => tcp.read_some(max_len=stream_read_chunk),
-    write: bytes => tcp.write(bytes),
-    close: () => tcp.close(),
+    read: () => session.guarded(() => tcp.read_some(max_len=stream_read_chunk)),
+    write: bytes => session.guarded(() => tcp.write(bytes)),
+    finish: () => (),
+    close: () => session.close(),
     local_address: from_socket_addr(tcp.addr),
     remote_address,
     remote_socket_address,
