@@ -43,9 +43,11 @@ pub fn start_transmission(Transaction) -> Array[Effect]
 #derive(Eq, @debug.Debug)
 pub struct AlternateServer {
   address : @protocol.TransportAddress
+  addresses : Array[@protocol.TransportAddress]
   domain : @protocol.AlternateDomain?
 }
 pub fn AlternateServer::address(Self) -> @protocol.TransportAddress
+pub fn AlternateServer::addresses(Self) -> Array[@protocol.TransportAddress]
 pub fn AlternateServer::domain(Self) -> @protocol.AlternateDomain?
 
 #derive(Eq, @debug.Debug)

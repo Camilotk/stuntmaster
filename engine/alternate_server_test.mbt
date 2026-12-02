@@ -263,3 +263,44 @@ test "an authenticated 300 without ALTERNATE-SERVER is malformed" {
     @engine.EmitProtocolError(id, @engine.MalformedResponse),
   )
 }
+
+///|
+fn alternate_ipv6() -> @protocol.TransportAddress {
+  @protocol.TransportAddress::new(
+    @protocol.Ipv6(
+      @protocol.Ipv6Address::from_bytes(
+        b"\x20\x01\x0D\xB8\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07",
+      ).unwrap(),
+    ),
+    @protocol.Port::new(3479U).unwrap(),
+  )
+}
+
+///|
+/// RFC 8489 §10: the server "SHOULD include an additional ALTERNATE-SERVER
+/// attribute, after the mandatory one", of the other address family; the
+/// client must be able to see both.
+test "extract_alternate_server keeps every ALTERNATE-SERVER in order" {
+  let message = try_alternate_response(fresh_transaction_id(b'\x44'), [
+    @protocol.encode_alternate_server(alternate_ipv4()).unwrap(),
+    @protocol.encode_alternate_server(alternate_ipv6()).unwrap(),
+  ])
+  let alternate = @engine.extract_alternate_server(message).unwrap()
+  @test.assert_eq(alternate.address(), alternate_ipv4())
+  @test.assert_eq(alternate.addresses(), [alternate_ipv4(), alternate_ipv6()])
+}
+
+///|
+test "a malformed additional ALTERNATE-SERVER fails the extraction" {
+  let message = try_alternate_response(fresh_transaction_id(b'\x45'), [
+    @protocol.encode_alternate_server(alternate_ipv4()).unwrap(),
+    @protocol.AttributeFrame::new(
+      @protocol.attribute_alternate_server,
+      b"\x00\x07\x0D\x96"[:],
+    ).unwrap(),
+  ])
+  assert_true(
+    @engine.extract_alternate_server(message)
+    is Err(@engine.AlternateServerDecodeFailed(_)),
+  )
+}

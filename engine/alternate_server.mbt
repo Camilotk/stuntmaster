@@ -1,18 +1,31 @@
 ///|
 /// Where a `300 Try Alternate` response redirects the client (RFC 8489 §10):
-/// the ALTERNATE-SERVER address plus, for (D)TLS, the ALTERNATE-DOMAIN the
+/// the ALTERNATE-SERVER addresses plus, for (D)TLS, the ALTERNATE-DOMAIN the
 /// client must authenticate the alternate server's certificate against.
 #derive(Eq, @debug.Debug)
 pub struct AlternateServer {
   address : @protocol.TransportAddress
+  addresses : Array[@protocol.TransportAddress]
   domain : @protocol.AlternateDomain?
 }
 
 ///|
+/// The first ALTERNATE-SERVER: the mandatory one, of the request's address
+/// family (RFC 8489 §10).
 pub fn AlternateServer::address(
   self : AlternateServer,
 ) -> @protocol.TransportAddress {
   self.address
+}
+
+///|
+/// Every ALTERNATE-SERVER in the response, in order: the mandatory one
+/// first, then any the server added — RFC 8489 §10 suggests one of the
+/// other address family — so the client can pick the family it can reach.
+pub fn AlternateServer::addresses(
+  self : AlternateServer,
+) -> Array[@protocol.TransportAddress] {
+  self.addresses.copy()
 }
 
 ///|
@@ -52,15 +65,18 @@ pub fn extract_alternate_server(
     Some(error_code) if error_code.code() == @protocol.error_try_alternate => ()
     _ => return Err(NotTryAlternate)
   }
-  let address = match
-    message.find_attribute(@protocol.attribute_alternate_server) {
-    None => return Err(MissingAlternateServer)
-    Some(frame) =>
+  let addresses = []
+  for frame in message.attributes() {
+    if frame.attribute_type() == @protocol.attribute_alternate_server {
       match @protocol.decode_alternate_server(frame) {
-        Ok(value) => value
+        Ok(value) => addresses.push(value)
+        // A 300 is authenticated before it is acted on, so a malformed
+        // address is the server's error, not noise to skip.
         Err(error) => return Err(AlternateServerDecodeFailed(error))
       }
+    }
   }
+  guard addresses is [address, ..] else { return Err(MissingAlternateServer) }
   let domain = match
     message.find_attribute(@protocol.attribute_alternate_domain) {
     None => None
@@ -70,5 +86,5 @@ pub fn extract_alternate_server(
         Err(error) => return Err(AlternateDomainDecodeFailed(error))
       }
   }
-  Ok(AlternateServer::{ address, domain, })
+  Ok(AlternateServer::{ address, addresses, domain, })
 }
