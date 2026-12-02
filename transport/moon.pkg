@@ -13,3 +13,8 @@ import {
 } for "test"
 
 supported_targets = "+native"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
+} for "wbtest"

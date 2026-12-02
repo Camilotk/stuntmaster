@@ -1,6 +1,6 @@
 ///|
-/// The transport protocol of a 5-tuple. Only `Udp` is driven today; `Tcp`
-/// and `Tls` are reserved for the stream transports.
+/// The transport protocol of a 5-tuple. `Udp` and `Tcp` are driven today;
+/// `Tls` is reserved for the TLS stream transport.
 #derive(Eq, Debug)
 pub(all) enum TransportProtocol {
   Udp

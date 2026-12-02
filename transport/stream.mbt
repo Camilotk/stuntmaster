@@ -1,0 +1,474 @@
+///|
+/// What a `StreamFramer` found at the front of a stream buffer.
+#derive(Eq, Debug)
+pub(all) enum FrameScan {
+  /// More bytes are needed before the next frame is complete.
+  Incomplete
+  /// The buffer starts with a frame of `consumed` bytes; its payload — the
+  /// message handed on for dispatch — is the `payload_length` bytes at
+  /// `payload_offset` within it.
+  Frame(consumed~ : Int32, payload_offset~ : Int32, payload_length~ : Int32)
+  /// The buffer cannot start a frame; the stream cannot be resynchronised
+  /// and is closed.
+  Invalid
+}
+
+///|
+/// How messages are delimited on a stream transport. RFC 8489 §6.2.2 STUN
+/// has no framing of its own (`stun_framer`); RFC 4571 prefixes every
+/// frame with its length (`rfc4571_framer`, used by ICE-TCP, RFC 6544); a
+/// usage that interleaves its own frames with STUN, such as TURN
+/// ChannelData, supplies its own with `StreamFramer::new`.
+///
+/// Every frame's payload is dispatched like a datagram: STUN requests to
+/// `on_request`, indications and responses to the engine, anything else to
+/// `on_other`. Every message sent — STUN and `send_raw` alike — goes through
+/// `wrap` first.
+pub struct StreamFramer {
+  priv scan_fn : (BytesView) -> FrameScan
+  priv wrap_fn : (Bytes) -> Bytes?
+}
+
+///|
+/// A framer from a `scan` of the receive buffer and a `wrap` for outgoing
+/// messages, which returns `None` for a message it cannot frame.
+pub fn StreamFramer::new(
+  scan~ : (BytesView) -> FrameScan,
+  wrap~ : (Bytes) -> Bytes?,
+) -> StreamFramer {
+  { scan_fn: scan, wrap_fn: wrap, }
+}
+
+///|
+pub fn StreamFramer::scan(self : StreamFramer, buffer : BytesView) -> FrameScan {
+  (self.scan_fn)(buffer)
+}
+
+///|
+pub fn StreamFramer::wrap(self : StreamFramer, message : Bytes) -> Bytes? {
+  (self.wrap_fn)(message)
+}
+
+///|
+/// Plain STUN over TCP/TLS (RFC 8489 §6.2.2): messages back to back,
+/// delimited by the header's message length. Anything that is not a STUN
+/// header is `Invalid`.
+pub fn stun_framer() -> StreamFramer {
+  StreamFramer::new(
+    scan=buffer => {
+      match @protocol.next_stream_message_length(buffer) {
+        NeedMore(_) => Incomplete
+        Complete(length) =>
+          Frame(consumed=length, payload_offset=0, payload_length=length)
+        Invalid(_) => Invalid
+      }
+    },
+    wrap=message => Some(message),
+  )
+}
+
+///|
+/// RFC 4571 §2 framing: each frame is a 16-bit big-endian length followed by
+/// that many bytes. A message over 65 535 bytes cannot be framed.
+pub fn rfc4571_framer() -> StreamFramer {
+  StreamFramer::new(
+    scan=buffer => {
+      if buffer.length() < 2 {
+        return Incomplete
+      }
+      let length = (buffer[0].to_int() << 8) | buffer[1].to_int()
+      if buffer.length() < 2 + length {
+        Incomplete
+      } else {
+        Frame(consumed=2 + length, payload_offset=2, payload_length=length)
+      }
+    },
+    wrap=message => {
+      let length = message.length()
+      if length > 0xFFFF {
+        return None
+      }
+      Some(
+        Bytes::makei(2 + length, i => {
+          match i {
+            0 => (length >> 8).to_byte()
+            1 => length.to_byte()
+            _ => message[i - 2]
+          }
+        }),
+      )
+    },
+  )
+}
+
+///|
+/// Raised by `StreamConnection::send_raw` when the framer cannot frame the
+/// message.
+#derive(Debug)
+pub suberror FrameTooLarge
+
+///|
+/// The most bytes a stream may buffer while a frame is incomplete: a
+/// maximal STUN message (20 + 65 535 bytes) with room to spare. A framer
+/// that never completes a frame cannot make the connection buffer without
+/// bound.
+let max_pending_stream_bytes : Int32 = 0x20000
+
+///|
+/// The most bytes read from a stream at once.
+let stream_read_chunk : Int32 = 0x10000
+
+///|
+/// A STUN agent on one stream connection (TCP now, TLS later). Like
+/// `UdpAgent`, it runs client transactions, answers requests with
+/// `on_request` and passes non-STUN frames to `on_other` — on the one
+/// connection, as ICE-TCP's checks in both directions require. Its
+/// transactions use reliable-transport rules (RFC 8489 §6.2.2: no
+/// retransmissions, one Ti timeout).
+///
+/// When the connection closes, every waiting transaction fails with
+/// `Failed(TransportFailure)` and later ones fail at once (§6.2.7).
+pub struct StreamConnection {
+  priv core : Core
+  priv remote_address : @protocol.TransportAddress
+  priv protocol : TransportProtocol
+  priv close_stream : () -> Unit
+  /// The task reading the stream; cancelled by `close`, since closing the
+  /// socket does not wake a pending read.
+  priv mut receive_task : @async.Task[Unit]?
+}
+
+///|
+pub fn StreamConnection::local_address(
+  self : StreamConnection,
+) -> @protocol.TransportAddress {
+  self.core.local_address
+}
+
+///|
+pub fn StreamConnection::remote_address(
+  self : StreamConnection,
+) -> @protocol.TransportAddress {
+  self.remote_address
+}
+
+///|
+pub fn StreamConnection::protocol(self : StreamConnection) -> TransportProtocol {
+  self.protocol
+}
+
+///|
+/// Closes the connection. Waiting transactions fail with
+/// `Failed(TransportFailure)`.
+pub fn StreamConnection::close(self : StreamConnection) -> Unit {
+  self.core.shut_down()
+  (self.close_stream)()
+  if self.receive_task is Some(task) {
+    task.cancel()
+  }
+}
+
+///|
+/// Runs one client transaction of any method on this connection (see
+/// `UdpAgent::request`). The default policy is
+/// `@engine.reliable_transport_policy`: one send, then Ti.
+pub async fn StreamConnection::request(
+  self : StreamConnection,
+  stun_method : @protocol.Method,
+  attributes : ArrayView[@protocol.AttributeFrame],
+  policy~ : @engine.RetransmissionPolicy = @engine.reliable_transport_policy,
+  credential~ : @engine.CredentialConfig = NoCredential,
+  fingerprint~ : Bool = false,
+) -> Result[Response, TransactionFailure] {
+  self.core.request(
+    self.remote_address,
+    stun_method,
+    attributes,
+    policy,
+    credential,
+    fingerprint,
+  )
+}
+
+///|
+/// Runs a Binding transaction with the peer and decodes the mapped
+/// address.
+pub async fn StreamConnection::binding(
+  self : StreamConnection,
+  policy~ : @engine.RetransmissionPolicy = @engine.reliable_transport_policy,
+  credential~ : @engine.CredentialConfig = NoCredential,
+  fingerprint~ : Bool = false,
+) -> Result[BindingResult, BindingFailure] {
+  self.core.binding(self.remote_address, policy, credential, fingerprint)
+}
+
+///|
+/// Sends one indication to the peer. Raises if it cannot be sent.
+pub async fn StreamConnection::indicate(
+  self : StreamConnection,
+  stun_method : @protocol.Method,
+  attributes : ArrayView[@protocol.AttributeFrame],
+) -> Result[Unit, @protocol.EncodeError] {
+  self.core.indicate(self.remote_address, stun_method, attributes)
+}
+
+///|
+/// Sends `data` through the framer's `wrap`. Raises `FrameTooLarge` if the
+/// framer refuses it, or the stream's error if it cannot be written.
+pub async fn StreamConnection::send_raw(
+  self : StreamConnection,
+  data : Bytes,
+) -> Unit {
+  (self.core.send)(data, self.remote_address)
+}
+
+///|
+/// The parts of a connected stream the driver needs, so TCP and TLS share
+/// one implementation.
+priv struct Stream {
+  read : async () -> Bytes?
+  write : async (Bytes) -> Unit
+  close : () -> Unit
+  local_address : @protocol.TransportAddress
+  remote_address : @protocol.TransportAddress
+  /// The socket's view of the peer, for `Datagram.reply_to`.
+  remote_socket_address : @socket.Addr
+  protocol : TransportProtocol
+}
+
+///|
+/// Builds the connection's driver. Writes are serialised: concurrent
+/// transactions and handlers must not interleave partial frames.
+fn new_stream_connection(
+  stream : Stream,
+  framer : StreamFramer,
+  handlers : Handlers,
+  additional_known_attributes : ArrayView[UInt32]?,
+  spawn : (async () -> Unit) -> @async.Task[Unit],
+) -> StreamConnection {
+  let writing = @async.Mutex()
+  let send = async fn(message : Bytes, _ : @protocol.TransportAddress) {
+    guard framer.wrap(message) is Some(framed) else { raise FrameTooLarge }
+    writing.acquire()
+    defer writing.release()
+    (stream.write)(framed)
+  }
+  let core = Core::new(
+    spawn,
+    handlers,
+    stream.local_address,
+    Reliable,
+    send,
+    (message, _) => send(message, stream.remote_address),
+    additional_known_attributes,
+  )
+  StreamConnection::{
+    core,
+    remote_address: stream.remote_address,
+    protocol: stream.protocol,
+    close_stream: stream.close,
+    receive_task: None,
+  }
+}
+
+///|
+/// Reads the stream until it ends, fails or carries something the framer
+/// rejects, dispatching every frame; then shuts the connection's driver
+/// down and closes the stream.
+async fn receive_frames(
+  connection : StreamConnection,
+  stream : Stream,
+  framer : StreamFramer,
+) -> Unit {
+  defer {
+    connection.core.shut_down()
+    (stream.close)()
+  }
+  read_frames(stream.read, framer, payload => {
+    connection.core.dispatch_inbound(Datagram::{
+      data: payload,
+      source: stream.remote_address,
+      local_address: stream.local_address,
+      protocol: stream.protocol,
+      reply_to: stream.remote_socket_address,
+    })
+  })
+}
+
+///|
+/// The framing loop: accumulates what `read` returns and hands each complete
+/// frame's payload to `deliver`, in order. Returns at the end of the stream,
+/// on a read error, on an `Invalid` or inconsistent scan, or when an
+/// incomplete frame outgrows `max_pending_stream_bytes`.
+async fn read_frames(
+  read : async () -> Bytes?,
+  framer : StreamFramer,
+  deliver : async (Bytes) -> Unit,
+) -> Unit {
+  let mut pending : Bytes = b""
+  while true {
+    let chunk = read() catch { _ => None }
+    guard chunk is Some(chunk) else { return }
+    pending = concat_bytes(pending, chunk)
+    // Frames are cut by advancing `start`; the buffer is compacted once
+    // per read, so many small frames in one read cost linear time.
+    let mut start = 0
+    while start < pending.length() {
+      let rest = pending.length() - start
+      match framer.scan(pending[start:]) {
+        Incomplete => {
+          if rest > max_pending_stream_bytes {
+            return
+          }
+          break
+        }
+        Invalid => return
+        Frame(consumed~, payload_offset~, payload_length~) => {
+          // A user framer is not trusted to stay inside the buffer or to
+          // make progress.
+          guard consumed >= 1 &&
+            consumed <= rest &&
+            payload_offset >= 0 &&
+            payload_length >= 0 &&
+            payload_offset + payload_length <= consumed else {
+            return
+          }
+          let payload_start = start + payload_offset
+          let payload = pending[payload_start:payload_start + payload_length].to_owned()
+          start = start + consumed
+          deliver(payload)
+        }
+      }
+    }
+    pending = pending[start:].to_owned()
+  }
+}
+
+///|
+fn concat_bytes(a : Bytes, b : Bytes) -> Bytes {
+  if a.length() == 0 {
+    return b
+  }
+  Bytes::makei(a.length() + b.length(), i => {
+    if i < a.length() {
+      a[i]
+    } else {
+      b[i - a.length()]
+    }
+  })
+}
+
+///|
+/// Connects to `remote` over TCP and runs `f` with a STUN agent on the
+/// connection; the connection is closed when `f` returns. Handlers work as
+/// for `with_udp_agent`, on frames cut by `framer` (plain STUN by default).
+pub async fn[X] with_tcp_connection(
+  remote : @protocol.TransportAddress,
+  f : async (StreamConnection) -> X,
+  framer~ : StreamFramer = stun_framer(),
+  on_request? : async (Datagram) -> @server.ServerOutcome,
+  on_indication? : async (@protocol.Message, Datagram) -> Unit,
+  on_other? : async (Datagram) -> Unit,
+  additional_known_attributes? : ArrayView[UInt32],
+) -> X {
+  let remote_socket_address = to_socket_addr(remote)
+  let tcp = @socket.Tcp::connect(remote_socket_address)
+  @async.with_task_group(group => {
+    group.add_defer(() => tcp.close())
+    let stream = tcp_stream(tcp, remote_socket_address, remote)
+    let connection = new_stream_connection(
+      stream,
+      framer,
+      Handlers::{ on_request, on_indication, on_other, },
+      additional_known_attributes,
+      task => group.spawn(task, no_wait=true, allow_failure=true),
+    )
+    connection.receive_task = Some(
+      group.spawn(
+        () => receive_frames(connection, stream, framer),
+        no_wait=true,
+      ),
+    )
+    f(connection)
+  })
+}
+
+///|
+/// Listens on `local` for TCP connections and serves STUN on each until
+/// `f` returns; `f` gets the bound address (with the port the OS chose when
+/// `local` asked for port 0). Every connection gets its own agent: requests
+/// are answered on the connection they arrived on (RFC 8489 §6.3.13 — the
+/// server never opens a connection back), and `on_connection`, if given,
+/// runs alongside it with the connection (to send on it, or to close it)
+/// and is cancelled when the connection ends.
+pub async fn[X] with_tcp_server(
+  local_address : @protocol.TransportAddress,
+  f : async (@protocol.TransportAddress) -> X,
+  framer~ : StreamFramer = stun_framer(),
+  on_request? : async (Datagram) -> @server.ServerOutcome,
+  on_indication? : async (@protocol.Message, Datagram) -> Unit,
+  on_other? : async (Datagram) -> Unit,
+  on_connection? : async (StreamConnection) -> Unit,
+  additional_known_attributes? : ArrayView[UInt32],
+) -> X {
+  let listener = @socket.TcpServer(
+    to_socket_addr(local_address),
+    dual_stack=false,
+  )
+  let bound = from_socket_addr(listener.addr)
+  let handlers = Handlers::{ on_request, on_indication, on_other, }
+  @async.with_task_group(group => {
+    group.add_defer(() => listener.close())
+    group.spawn_bg(
+      () => {
+        listener.run_forever(allow_failure=true, (tcp, peer) => {
+          let remote = from_socket_addr(peer) catch { _ => return }
+          let stream = tcp_stream(tcp, peer, remote)
+          @async.with_task_group(connection_group => {
+            let connection = new_stream_connection(
+              stream,
+              framer,
+              handlers,
+              additional_known_attributes,
+              task => {
+                connection_group.spawn(task, no_wait=true, allow_failure=true)
+              },
+            )
+            // Ends the connection when the stream ends or `close` cancels
+            // it; `on_connection` is cancelled with it.
+            connection.receive_task = Some(
+              connection_group.spawn(() => {
+                receive_frames(connection, stream, framer)
+              }),
+            )
+            if on_connection is Some(handler) {
+              connection_group.spawn_bg(
+                () => handler(connection) catch { _ => () },
+                no_wait=true,
+              )
+            }
+          })
+        })
+      },
+      no_wait=true,
+    )
+    f(bound)
+  })
+}
+
+///|
+fn tcp_stream(
+  tcp : @socket.Tcp,
+  remote_socket_address : @socket.Addr,
+  remote_address : @protocol.TransportAddress,
+) -> Stream raise {
+  {
+    read: () => tcp.read_some(max_len=stream_read_chunk),
+    write: bytes => tcp.write(bytes),
+    close: () => tcp.close(),
+    local_address: from_socket_addr(tcp.addr),
+    remote_address,
+    remote_socket_address,
+    protocol: Tcp,
+  }
+}

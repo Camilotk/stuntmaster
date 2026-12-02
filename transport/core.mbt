@@ -1,0 +1,378 @@
+///|
+/// Why a transaction did not succeed.
+#derive(Eq, Debug)
+pub(all) enum TransactionFailure {
+  /// The engine refused to start it (see `@engine.start_transaction`).
+  StartFailed(@engine.StartTransactionError)
+  /// The engine ended it with an error: an error response, an integrity
+  /// violation, a malformed response, a send failure or a closed connection
+  /// (`TransportFailure`), ...
+  Failed(@engine.ProtocolErrorReason)
+  /// No usable response before the retransmission policy ran out (RFC 8489
+  /// §6.2.1, or Ti over a reliable transport, §6.2.2).
+  TimedOut
+}
+
+///|
+priv enum Outcome {
+  Succeeded(Response)
+  Ended(TransactionFailure)
+}
+
+///|
+/// The most transaction ids one `@engine.start_transaction` call draws: the
+/// request's own id plus one per possible challenge retry.
+let ids_per_transaction : Int32 = 1 +
+  @engine.default_max_challenge_retries +
+  @engine.default_max_stale_nonce_retries
+
+///|
+/// The user's handlers for inbound traffic, shared by every transport.
+priv struct Handlers {
+  on_request : (async (Datagram) -> @server.ServerOutcome)?
+  on_indication : (async (@protocol.Message, Datagram) -> Unit)?
+  on_other : (async (Datagram) -> Unit)?
+}
+
+///|
+/// The transport-independent driver of one `@engine.Engine`: received
+/// messages and fired timers become `Event`s, and the `Effect`s it returns
+/// become sends, timers and completed transactions. `UdpAgent` and
+/// `StreamConnection` differ only in how they send (`send`, `reply`) and
+/// receive; everything about the engine lives here.
+priv struct Core {
+  engine : @engine.Engine
+  ids : SecureIdPool
+  spawn : (async () -> Unit) -> @async.Task[Unit]
+  timers : Array[(@engine.TimerId, @async.Task[Unit])]
+  waiters : Array[(@protocol.TransactionId, @async.Queue[Outcome])]
+  handlers : Handlers
+  local_address : @protocol.TransportAddress
+  reliability : @engine.TransportReliability
+  /// Sends a message the engine produced. Raises when it cannot be sent.
+  send : async (Bytes, @protocol.TransportAddress) -> Unit
+  /// Sends a server response back the way `request` came (RFC 8489
+  /// §6.3.13).
+  reply : async (Bytes, Datagram) -> Unit
+  /// Set once the transport is gone (a closed stream): new transactions
+  /// fail at once instead of waiting for a timeout.
+  mut closed : Bool
+}
+
+///|
+fn Core::new(
+  spawn : (async () -> Unit) -> @async.Task[Unit],
+  handlers : Handlers,
+  local_address : @protocol.TransportAddress,
+  reliability : @engine.TransportReliability,
+  send : async (Bytes, @protocol.TransportAddress) -> Unit,
+  reply : async (Bytes, Datagram) -> Unit,
+  additional_known_attributes : ArrayView[UInt32]?,
+) -> Core {
+  {
+    engine: @engine.Engine::new(additional_known_attributes?),
+    ids: SecureIdPool::new(),
+    spawn,
+    timers: [],
+    waiters: [],
+    handlers,
+    local_address,
+    reliability,
+    send,
+    reply,
+    closed: false,
+  }
+}
+
+///|
+async fn Core::request(
+  self : Core,
+  destination : @protocol.TransportAddress,
+  stun_method : @protocol.Method,
+  attributes : ArrayView[@protocol.AttributeFrame],
+  policy : @engine.RetransmissionPolicy,
+  credential : @engine.CredentialConfig,
+  fingerprint : Bool,
+) -> Result[Response, TransactionFailure] {
+  if self.closed {
+    return Err(Failed(TransportFailure))
+  }
+  self.ids.reserve(ids_per_transaction)
+  // The transport may have closed while the CSPRNG was being read.
+  if self.closed {
+    return Err(Failed(TransportFailure))
+  }
+  let (handle, effects) = match
+    @engine.start_transaction(
+      self.engine,
+      self.ids.source(),
+      destination,
+      stun_method,
+      attributes,
+      policy,
+      credential,
+      reliability=self.reliability,
+      fingerprint~,
+    ) {
+    Ok(started) => started
+    Err(error) => return Err(StartFailed(error))
+  }
+  let id = handle.transaction_id()
+  let queue : @async.Queue[Outcome] = @async.Queue(kind=Unbounded)
+  self.waiters.push((id, queue))
+  defer self.abandon(id)
+  self.apply(effects, None, Some(id))
+  match queue.get() {
+    Succeeded(response) => Ok(response)
+    Ended(failure) => Err(failure)
+  }
+}
+
+///|
+async fn Core::binding(
+  self : Core,
+  server : @protocol.TransportAddress,
+  policy : @engine.RetransmissionPolicy,
+  credential : @engine.CredentialConfig,
+  fingerprint : Bool,
+) -> Result[BindingResult, BindingFailure] {
+  match self.request(server, Binding, [], policy, credential, fingerprint) {
+    Err(failure) => Err(Transaction(failure))
+    Ok(response) => {
+      let message = response.message
+      // XOR-MAPPED-ADDRESS is keyed on the id the response carries, which
+      // after a challenge retry is not the transaction's logical id.
+      match
+        @engine.extract_mapped_address(
+          message.header().transaction_id(),
+          message,
+        ) {
+        Ok(mapped_address) => Ok(BindingResult::{ mapped_address, response, })
+        Err(error) => Err(MappedAddress(error))
+      }
+    }
+  }
+}
+
+///|
+async fn Core::indicate(
+  self : Core,
+  destination : @protocol.TransportAddress,
+  stun_method : @protocol.Method,
+  attributes : ArrayView[@protocol.AttributeFrame],
+) -> Result[Unit, @protocol.EncodeError] {
+  self.ids.reserve(1)
+  match
+    @engine.send_indication(
+      self.ids.source(),
+      destination,
+      stun_method,
+      attributes,
+    ) {
+    Err(error) => Err(error)
+    Ok(effects) => {
+      for effect in effects {
+        if effect is SendDatagram(bytes, to) {
+          (self.send)(bytes, to)
+        }
+      }
+      Ok(())
+    }
+  }
+}
+
+///|
+/// Routes one received message (a datagram, or a frame cut from a stream):
+/// - not STUN (no valid STUN header with the magic cookie) → `on_other`;
+/// - a request → `on_request`, whose `Respond` goes back the way it came;
+/// - an indication or response → the engine.
+async fn Core::dispatch_inbound(self : Core, datagram : Datagram) -> Unit {
+  match @protocol.decode_header(datagram.data[:]) {
+    Err(_) =>
+      if self.handlers.on_other is Some(handler) {
+        self.run_handler(() => handler(datagram))
+      }
+    Ok(header) if header.message_class() == @protocol.Request =>
+      if self.handlers.on_request is Some(handler) {
+        self.run_handler(() => {
+          if handler(datagram) is Respond(response) {
+            (self.reply)(response, datagram)
+          }
+        })
+      }
+    Ok(_) => {
+      let effects = self.engine.handle(MessageReceived(datagram.data))
+      let driving = transaction_of(effects)
+      if effects.iter().any(effect => effect is SendDatagram(_, _)) {
+        // A response can make the engine send (a challenge retry). On a
+        // stream that write may block until the peer reads; it must not
+        // stop this loop from reading, or both sides can stall.
+        let _ = (self.spawn)(() => self.apply(effects, Some(datagram), driving))
+      } else {
+        self.apply(effects, Some(datagram), driving)
+      }
+    }
+  }
+}
+
+///|
+/// Runs a user handler in its own task, dropping any error it raises
+/// (cancellation is not an error and still propagates). Handlers never run
+/// inside the receive loop: one that sends a transaction on this same agent
+/// (an ICE triggered check, a TURN server talking upstream) must not stop
+/// the loop from reading that transaction's response.
+fn Core::run_handler(self : Core, action : async () -> Unit) -> Unit {
+  let _ = (self.spawn)(() => action() catch { _ => () })
+}
+
+///|
+/// The transport is gone (RFC 8489 §6.2.7: a connection failure fails
+/// in-progress transactions): fails every waiting transaction with
+/// `TransportFailure` and makes new ones fail at once. Synchronous, so it
+/// also runs from a `defer` when the receive loop is cancelled.
+fn Core::shut_down(self : Core) -> Unit {
+  self.closed = true
+  let waiting = self.waiters.map(entry => entry.0)
+  for id in waiting {
+    // The engine's answer is only timer cancellations and the failure
+    // itself, which `resolve` covers.
+    let _ = self.engine.handle(TransportFailed(id))
+    self.resolve(id, Ended(Failed(TransportFailure)))
+  }
+}
+
+///|
+/// The transaction a batch of effects belongs to, for attributing a send
+/// failure. A batch from one event concerns at most one transaction.
+fn transaction_of(effects : Array[@engine.Effect]) -> @protocol.TransactionId? {
+  for effect in effects {
+    match effect {
+      ScheduleTimer(timer, _) | CancelTimer(timer) =>
+        return Some(timer.transaction_id())
+      EmitSuccess(id, _) | EmitProtocolError(id, _) | EmitTimeout(id) =>
+        return Some(id)
+      SendDatagram(_, _) | EmitIndication(_) => ()
+    }
+  }
+  None
+}
+
+///|
+/// Carries out the engine's effects. `received` is the message that caused
+/// them, if any; `driving` is the transaction they belong to, if known, so
+/// a failed send can end it (RFC 8489 §6.2.5, §6.2.7).
+async fn Core::apply(
+  self : Core,
+  effects : Array[@engine.Effect],
+  received : Datagram?,
+  driving : @protocol.TransactionId?,
+) -> Unit {
+  for effect in effects {
+    match effect {
+      SendDatagram(bytes, destination) => {
+        let sent = try {
+          (self.send)(bytes, destination)
+          true
+        } catch {
+          _ => false
+        }
+        if !sent && driving is Some(id) {
+          self.apply(self.engine.handle(TransportFailed(id)), None, None)
+        }
+      }
+      ScheduleTimer(timer, delay) => {
+        // The transaction may have finished while this batch was being
+        // carried out (a response arriving during an awaited send).
+        if self.engine.transactions().find(timer.transaction_id()) is None {
+          continue
+        }
+        let task = (self.spawn)(() => {
+          @async.sleep(delay)
+          self.forget_timer(timer)
+          let id = timer.transaction_id()
+          self.apply(self.engine.handle(TimerFired(timer)), None, Some(id))
+        })
+        self.timers.push((timer, task))
+      }
+      CancelTimer(timer) => self.cancel_timer(timer)
+      EmitSuccess(id, message) => {
+        let (source, local_address) = match received {
+          Some(datagram) => (datagram.source, datagram.local_address)
+          // The engine only succeeds a transaction on a received response.
+          None => (self.local_address, self.local_address)
+        }
+        self.resolve(
+          id,
+          Succeeded(Response::{ message, source, local_address, }),
+        )
+      }
+      EmitProtocolError(id, reason) => self.resolve(id, Ended(Failed(reason)))
+      EmitTimeout(id) => self.resolve(id, Ended(TimedOut))
+      EmitIndication(message) =>
+        if self.handlers.on_indication is Some(handler) &&
+          received is Some(datagram) {
+          self.run_handler(() => handler(message, datagram))
+        }
+    }
+  }
+}
+
+///|
+fn Core::forget_timer(self : Core, timer : @engine.TimerId) -> Unit {
+  self.timers.retain(entry => entry.0 != timer)
+}
+
+///|
+fn Core::cancel_timer(self : Core, timer : @engine.TimerId) -> Unit {
+  for entry in self.timers {
+    if entry.0 == timer {
+      entry.1.cancel()
+    }
+  }
+  self.forget_timer(timer)
+}
+
+///|
+/// Cancels every timer of transaction `id`.
+fn Core::cancel_timers_of(self : Core, id : @protocol.TransactionId) -> Unit {
+  for entry in self.timers {
+    if entry.0.transaction_id() == id {
+      entry.1.cancel()
+    }
+  }
+  self.timers.retain(entry => entry.0.transaction_id() != id)
+}
+
+///|
+/// Hands a finished transaction's outcome to its waiting caller, and drops
+/// the transaction. The engine keeps finished transactions in its map;
+/// a long-running driver must remove them or the map grows without bound.
+fn Core::resolve(
+  self : Core,
+  id : @protocol.TransactionId,
+  outcome : Outcome,
+) -> Unit {
+  for entry in self.waiters {
+    if entry.0 == id {
+      // An unbounded queue never refuses an item.
+      let _ = entry.1.try_put(outcome) catch { _ => false }
+    }
+  }
+  self.waiters.retain(entry => entry.0 != id)
+  self.cancel_timers_of(id)
+  self.engine.transactions().remove(id)
+}
+
+///|
+/// Cleans up after `request` returns or is cancelled. A transaction that is
+/// still waiting is cancelled in the engine.
+fn Core::abandon(self : Core, id : @protocol.TransactionId) -> Unit {
+  let waiting = self.waiters.iter().any(entry => entry.0 == id)
+  if waiting {
+    self.waiters.retain(entry => entry.0 != id)
+    // Cancelling produces only timer cancellations; no I/O is needed.
+    let _ = self.engine.handle(TransactionCancelled(id))
+    self.cancel_timers_of(id)
+    self.engine.transactions().remove(id)
+  }
+}

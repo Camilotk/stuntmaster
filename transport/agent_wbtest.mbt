@@ -11,9 +11,9 @@ fn wb_loopback() -> @protocol.TransportAddress {
 /// removes transactions itself, so a long-running agent would grow without
 /// bound.
 fn assert_idle(agent : UdpAgent) -> Unit raise {
-  assert_eq(agent.engine.transactions().length(), 0)
-  assert_eq(agent.timers.length(), 0)
-  assert_eq(agent.waiters.length(), 0)
+  assert_eq(agent.core.engine.transactions().length(), 0)
+  assert_eq(agent.core.timers.length(), 0)
+  assert_eq(agent.core.waiters.length(), 0)
 }
 
 ///|
