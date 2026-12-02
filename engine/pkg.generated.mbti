@@ -9,6 +9,8 @@ import {
 // Values
 pub fn correlate(TransactionMap, @protocol.Message) -> Result[Transaction, CorrelationError]
 
+pub let default_initial_rto_ms : Int32
+
 pub let default_max_challenge_retries : Int32
 
 pub let default_max_stale_nonce_retries : Int32
@@ -23,7 +25,11 @@ pub fn extract_unknown_attributes(@protocol.Message) -> Array[UInt32]?
 
 pub fn is_engine_owned_attribute(UInt32) -> Bool
 
+pub let max_rto_ms : Int32
+
 pub let reliable_transport_policy : RetransmissionPolicy
+
+pub let rto_cache_lifetime_ms : Int64
 
 pub fn send_binding_indication(() -> @protocol.TransactionId, @protocol.TransportAddress, ArrayView[@protocol.AttributeFrame]) -> Result[Array[Effect], @protocol.EncodeError]
 
@@ -172,7 +178,24 @@ pub struct RetransmissionPolicy {
   max_retransmits : Int32
   final_timeout_ms : Int32
 }
+pub fn RetransmissionPolicy::from_rto(Int32, rc? : Int32, rm? : Int32) -> Self
 pub fn RetransmissionPolicy::new(Int32, Int32, Int32) -> Self
+
+pub struct RtoCache {
+  // private fields
+}
+pub fn RtoCache::new(initial_rto_ms? : Int32) -> Self
+pub fn RtoCache::record(Self, @protocol.TransportAddress, Int32, retransmitted~ : Bool, now_ms~ : Int64) -> Unit
+pub fn RtoCache::rto_ms(Self, @protocol.TransportAddress, now_ms~ : Int64) -> Int32
+pub fn RtoCache::timed_out(Self, @protocol.TransportAddress, now_ms~ : Int64) -> Unit
+
+pub struct RtoEstimator {
+  // private fields
+}
+pub fn RtoEstimator::new(initial_rto_ms? : Int32) -> Self
+pub fn RtoEstimator::record(Self, Int32, retransmitted~ : Bool) -> Unit
+pub fn RtoEstimator::rto_ms(Self) -> Int32
+pub fn RtoEstimator::timed_out(Self) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub(all) enum StartBindingError {
