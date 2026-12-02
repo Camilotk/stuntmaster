@@ -87,6 +87,9 @@ fn Engine::handle_send_requested(
   transaction.stale_nonce_retry_limit = request.stale_nonce_retry_limit
   transaction.transport_reliability = request.transport_reliability
   transaction.request_attributes = own_request_attributes(request)
+  if request.long_term_session is Some(session) {
+    session.establish(transaction)
+  }
   transaction.fingerprint = request.fingerprint ||
     (match @protocol.decode_message(request.message[:]) {
       Ok(message) =>

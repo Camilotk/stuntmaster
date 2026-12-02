@@ -632,72 +632,28 @@ fn retry_with_challenge(
     Some(value) => value
     None => return Err(())
   }
-  let realm_string = match decode_utf8(realm_wire.bytes()) {
-    Ok(value) => value
-    Err(_) => return Err(())
-  }
   let features = @protocol.parse_nonce_cookie(nonce_wire)
   let negotiated = match challenge_negotiation(message) {
     Ok(value) => value
     Err(_) => return Err(())
   }
-  let password_algorithm = match negotiated {
-    Some((_, chosen)) => Some(chosen)
-    None => None
-  }
-  let key = match
-    derive_long_term_key(username, realm_string, password, password_algorithm) {
-    Ok(value) => value
-    Err(_) => return Err(())
-  }
-  let anonymous = match features {
-    Some(advertised) => advertised.username_anonymity()
-    None => false
-  }
-  let identity = if anonymous {
-    @protocol.encode_userhash(
-      @protocol.Userhash::compute(username, realm_string),
-    )
-  } else {
-    let username_wire = match
-      @protocol.WireText::from_bytes(@utf8.encode(username)) {
-      Ok(value) => value
-      Err(_) => return Err(())
-    }
-    match @protocol.encode_text_attribute(Username(username_wire)) {
-      Ok(frame) => frame
-      Err(_) => return Err(())
-    }
-  }
-  let attributes = match
-    build_challenge_attributes(identity, realm_wire, nonce_wire, negotiated) {
-    Ok(value) => value
-    Err(_) => return Err(())
-  }
+  let password_algorithm = negotiated.map(pair => pair.1)
   // Re-send the caller's own request — same method, same attributes — with
   // the credential attributes after them (RFC 8489 §9.2.5).
-  let all = transaction.request_attributes.copy()
-  all.append(attributes)
-  let encoded = match
-    build_request(transaction.stun_method, Request, retry_id, all[:]) {
+  let signed = match
+    sign_long_term_request(
+      transaction.stun_method,
+      retry_id,
+      transaction.request_attributes,
+      username,
+      password,
+      realm_wire,
+      nonce_wire,
+      negotiated,
+      transaction.fingerprint,
+    ) {
     Ok(value) => value
     Err(_) => return Err(())
-  }
-  let signed = match password_algorithm {
-    None => key.append_message_integrity(encoded[:])
-    Some(_) => key.append_message_integrity_sha256(encoded[:])
-  }
-  let signed = match signed {
-    Ok(value) => value
-    Err(_) => return Err(())
-  }
-  let signed = if transaction.fingerprint {
-    match @protocol.append_fingerprint(signed[:]) {
-      Ok(value) => value
-      Err(_) => return Err(())
-    }
-  } else {
-    signed
   }
   // Commit: the spare id becomes the wire id; the old one is retired, so a
   // late response to it no longer correlates.
@@ -713,6 +669,8 @@ fn retry_with_challenge(
   }
   transaction.realm = Some(realm_wire)
   transaction.password_algorithm = password_algorithm
+  transaction.nonce = Some(nonce_wire)
+  transaction.offered_algorithms = negotiated.map(pair => pair.0)
   transaction.security_features = match features {
     Some(advertised) => Some(advertised.bits())
     None => None

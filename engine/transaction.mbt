@@ -105,6 +105,7 @@ pub fn start_transaction(
   credential : CredentialConfig,
   reliability~ : TransportReliability = Unreliable,
   fingerprint~ : Bool = false,
+  session? : LongTermSession,
 ) -> Result[(TransactionHandle, Array[Effect]), StartTransactionError] {
   for attribute in attributes {
     if engine_owned_attribute_types.contains(attribute.attribute_type()) {
@@ -112,7 +113,30 @@ pub fn start_transaction(
     }
   }
   let transaction_id = generate_id()
+  // RFC 8489 §9.2.3.2: with an established session the request carries the
+  // cached credentials from the start; without one the first request goes
+  // out bare (§9.2.3.1).
+  let session = match session {
+    Some(session) if session.matches(credential) => Some(session)
+    _ => None
+  }
   let signed = match credential {
+    LongTerm(username, password) if session is Some(session) =>
+      match
+        sign_long_term_request(
+          stun_method,
+          transaction_id,
+          attributes,
+          username,
+          password,
+          session.realm,
+          session.nonce,
+          session.negotiated,
+          false,
+        ) {
+        Ok(value) => value
+        Err(error) => return Err(error)
+      }
     NoCredential | LongTerm(_, _) =>
       match build_request(stun_method, Request, transaction_id, attributes) {
         Ok(value) => value
@@ -171,6 +195,10 @@ pub fn start_transaction(
     .with_retry_transaction_ids(retry_ids)
     .with_transport_reliability(reliability)
     .with_fingerprint(fingerprint)
+  let request = match session {
+    Some(session) => request.with_long_term_session(session)
+    None => request
+  }
   let effects = engine.handle(SendRequested(request))
   if effects.is_empty() {
     Err(DuplicateTransactionId)

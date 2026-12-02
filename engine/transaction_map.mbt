@@ -75,6 +75,10 @@ pub struct Transaction {
   /// MESSAGE-INTEGRITY; `Some` means the algorithm-selected key and
   /// MESSAGE-INTEGRITY-SHA256 only, in both directions.
   mut password_algorithm : @protocol.PasswordAlgorithm?
+  /// The NONCE the current key was answered under, and the server's
+  /// PASSWORD-ALGORITHMS list, kept for `Engine::long_term_session`.
+  priv mut nonce : @protocol.WireText?
+  priv mut offered_algorithms : @protocol.PasswordAlgorithms?
 }
 
 ///|
@@ -113,6 +117,8 @@ pub fn Transaction::new(
     security_features: None,
     realm: None,
     password_algorithm: None,
+    nonce: None,
+    offered_algorithms: None,
   }
 }
 

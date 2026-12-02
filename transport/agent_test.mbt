@@ -886,3 +886,43 @@ async test "an agent requiring FINGERPRINT does not route RFC 3489 requests" {
   )
   assert_eq(answered.val, 0)
 }
+
+///|
+/// RFC 8489 §9.2.3.2: the agent caches the long-term session, so only the
+/// first transaction to a server pays the 401 round trip.
+async test "the agent reuses a long-term session per server" {
+  let authentication = @server.LongTermAuthentication::new(
+    "example.org",
+    _ => "f//499k954d6OL34oL9FSTvy64sA",
+    (_, _) => true,
+    username => if username == "alice" { Some("secret") } else { None },
+  )
+  let requests = @ref.Ref::Ref(0)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=datagram => {
+      requests.val += 1
+      @server.process_long_term_binding_request(
+        datagram.data()[:],
+        datagram.source(),
+        @server.ServerConfig::new(),
+        authentication,
+      )
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        for _ in 0..<3 {
+          let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+            client.binding(
+              server.local_address(),
+              credential=LongTerm("alice", "secret"),
+            )
+          })
+          assert_true(result is Ok(_))
+        }
+      })
+    },
+  )
+  // 2 for the first (challenge + retry), then 1 each.
+  assert_eq(requests.val, 4)
+}

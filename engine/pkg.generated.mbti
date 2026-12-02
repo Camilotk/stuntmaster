@@ -37,7 +37,7 @@ pub fn start_authenticated_binding(Engine, () -> @protocol.TransactionId, @proto
 
 pub fn start_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, reliability? : TransportReliability) -> Result[(TransactionHandle, Array[Effect]), StartBindingError]
 
-pub fn start_transaction(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, @protocol.Method, ArrayView[@protocol.AttributeFrame], RetransmissionPolicy, CredentialConfig, reliability? : TransportReliability, fingerprint? : Bool) -> Result[(TransactionHandle, Array[Effect]), StartTransactionError]
+pub fn start_transaction(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, @protocol.Method, ArrayView[@protocol.AttributeFrame], RetransmissionPolicy, CredentialConfig, reliability? : TransportReliability, fingerprint? : Bool, session? : LongTermSession) -> Result[(TransactionHandle, Array[Effect]), StartTransactionError]
 
 pub fn start_transmission(Transaction) -> Array[Effect]
 
@@ -101,6 +101,7 @@ pub struct Engine {
   // private fields
 }
 pub fn Engine::handle(Self, Event) -> Array[Effect]
+pub fn Engine::long_term_session(Self, @protocol.TransactionId) -> LongTermSession?
 pub fn Engine::new(additional_known_attributes? : ArrayView[UInt32], require_fingerprint? : Bool) -> Self
 pub fn Engine::requires_fingerprint(Self) -> Bool
 pub fn Engine::transactions(Self) -> TransactionMap
@@ -121,6 +122,15 @@ pub(all) enum InsertOutcome {
 }
 
 #derive(Eq, @debug.Debug)
+pub struct LongTermSession {
+  // private fields
+}
+pub fn LongTermSession::nonce(Self) -> @protocol.WireText
+pub fn LongTermSession::password_algorithm(Self) -> @protocol.PasswordAlgorithm?
+pub fn LongTermSession::realm(Self) -> @protocol.WireText
+pub fn LongTermSession::username(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum MappedAddressError {
   MissingMappedAddress
   AddressDecodeFailed(@protocol.AddressError)
@@ -139,6 +149,7 @@ pub struct OutboundRequest {
 }
 pub fn OutboundRequest::new(@protocol.TransactionId, @protocol.Method, @protocol.TransportAddress, Bytes, RetransmissionPolicy, CredentialConfig, Int32) -> Self
 pub fn OutboundRequest::with_fingerprint(Self, Bool) -> Self
+pub fn OutboundRequest::with_long_term_session(Self, LongTermSession) -> Self
 pub fn OutboundRequest::with_request_attributes(Self, ArrayView[@protocol.AttributeFrame]) -> Self
 pub fn OutboundRequest::with_retry_transaction_ids(Self, ArrayView[@protocol.TransactionId]) -> Self
 pub fn OutboundRequest::with_stale_nonce_retry_limit(Self, Int32) -> Self

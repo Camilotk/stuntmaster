@@ -65,6 +65,10 @@ priv struct Core {
   max_outstanding : Int32?
   /// Slots per destination, when limited.
   outstanding : Array[(@protocol.TransportAddress, Slots)]
+  /// Long-term sessions by server and username (RFC 8489 §9.2.3.2: the
+  /// client SHOULD cache them), so only the first request to a server pays
+  /// the 401 round trip.
+  sessions : Array[(@protocol.TransportAddress, @engine.LongTermSession)]
   /// Whether cookie-less RFC 3489 Binding requests go to `on_request`
   /// (otherwise they are not STUN to this agent, and go to `on_other`).
   accept_rfc3489 : Bool
@@ -88,6 +92,7 @@ fn Core::new(
 ) -> Core {
   {
     accept_rfc3489,
+    sessions: [],
     max_outstanding,
     outstanding: [],
     // A `WireText` is already within SOFTWARE's limits, so this encodes.
@@ -128,6 +133,7 @@ async fn Core::request(
   let fingerprint = fingerprint || self.engine.requires_fingerprint()
   self.take_slot(destination)
   defer self.give_back_slot(destination)
+  let session = self.session_for(destination, credential)
   self.ids.reserve(ids_per_transaction)
   // The transport may have closed while the CSPRNG was being read.
   if self.closed {
@@ -144,6 +150,7 @@ async fn Core::request(
       credential,
       reliability=self.reliability,
       fingerprint~,
+      session?,
     ) {
     Ok(started) => started
     Err(error) => return Err(StartFailed(error))
@@ -555,7 +562,54 @@ fn Core::resolve(
   }
   self.waiters.retain(entry => entry.0 != id)
   self.cancel_timers_of(id)
+  self.remember_session(id, outcome)
   self.engine.transactions().remove(id)
+}
+
+///|
+/// The cached session for `credential` at `destination`, if any.
+fn Core::session_for(
+  self : Core,
+  destination : @protocol.TransportAddress,
+  credential : @engine.CredentialConfig,
+) -> @engine.LongTermSession? {
+  guard credential is LongTerm(username, _) else { return None }
+  for entry in self.sessions {
+    if entry.0 == destination && entry.1.username() == username {
+      return Some(entry.1)
+    }
+  }
+  None
+}
+
+///|
+/// Keeps the session a long-term transaction ended with: the newest one
+/// after a success (a 438 may have replaced the nonce), none after
+/// `AuthenticationFailed` (the credentials or the server's state changed,
+/// so the next request starts over with a bare first request, §9.2.3.1).
+fn Core::remember_session(
+  self : Core,
+  id : @protocol.TransactionId,
+  outcome : Outcome,
+) -> Unit {
+  guard self.engine.transactions().find(id) is Some(transaction) &&
+    transaction.credential is LongTerm(username, _) else {
+    return
+  }
+  let destination = transaction.destination()
+  let established = match outcome {
+    Succeeded(_) => self.engine.long_term_session(id)
+    Ended(Failed(AuthenticationFailed)) => None
+    // Anything else (a timeout, a server error) says nothing about the
+    // session; keep it.
+    Ended(_) => return
+  }
+  self.sessions.retain(entry => {
+    !(entry.0 == destination && entry.1.username() == username)
+  })
+  if established is Some(session) {
+    self.sessions.push((destination, session))
+  }
 }
 
 ///|

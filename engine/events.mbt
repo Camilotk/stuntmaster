@@ -72,6 +72,8 @@ pub struct OutboundRequest {
   priv retry_transaction_ids : Array[@protocol.TransactionId]
   /// How many 438 (Stale Nonce) responses may be answered with a retry,
   /// separately from `challenge_retry_limit`, which counts 401 retries.
+  /// The long-term session the request was signed under, if any.
+  priv long_term_session : LongTermSession?
   priv stale_nonce_retry_limit : Int32
   /// The transport the request is sent over (default `Unreliable`).
   priv transport_reliability : TransportReliability
@@ -112,6 +114,7 @@ pub fn OutboundRequest::new(
     challenge_retry_limit,
     retry_transaction_ids: [],
     stale_nonce_retry_limit: default_max_stale_nonce_retries,
+    long_term_session: None,
     transport_reliability: Unreliable,
     request_attributes: [],
     fingerprint: false,
@@ -199,4 +202,15 @@ pub(all) enum Event {
   TransportFailed(@protocol.TransactionId)
   /// The caller wants to abandon a transaction before it completes.
   TransactionCancelled(@protocol.TransactionId)
+}
+
+///|
+/// Records the `LongTermSession` the request was signed under, so the
+/// transaction starts with its realm, nonce and algorithm as the
+/// established key (`start_transaction` sets it).
+pub fn OutboundRequest::with_long_term_session(
+  self : OutboundRequest,
+  session : LongTermSession,
+) -> OutboundRequest {
+  OutboundRequest::{ ..self, long_term_session: Some(session), }
 }
