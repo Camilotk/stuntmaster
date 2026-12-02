@@ -1097,3 +1097,84 @@ async test "follow_redirects stops a redirect loop" {
   // A, then B; the redirect back to A is refused.
   assert_eq(hits.val, 2)
 }
+
+///|
+/// A server that answers the first `failures` requests with a 500.
+fn failing_then_ok(
+  failures : Int32,
+  seen : @ref.Ref[Int32],
+) -> async (@transport.Datagram) -> @server.ServerOutcome {
+  fn(datagram) {
+    seen.val += 1
+    let config = @server.ServerConfig::new()
+    if seen.val > failures {
+      return @server.process_binding_request(
+        datagram.data()[:],
+        datagram.source(),
+        config,
+      )
+    }
+    match @server.admit_request(datagram.data()[:], config) {
+      Admitted(request) => request.respond_error(500, [], config)
+      Answered(outcome) => outcome
+      Indication(_) => Drop(IndicationReceived)
+    }
+  }
+}
+
+///|
+async fn server_error_outcome(
+  failures : Int32,
+  resends : Int32,
+) -> (Bool, Int32) {
+  let seen = @ref.Ref::Ref(0)
+  let ok = @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=failing_then_ok(failures, seen),
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.binding(server.local_address(), resend_on_server_error=resends)
+        })
+        result is Ok(_)
+      })
+    },
+  )
+  (ok, seen.val)
+}
+
+///|
+/// RFC 8489 §6.3.4: on a 500–599 "the client MAY resend the request;
+/// clients that do so MUST limit the number of times they do this".
+async test "resend_on_server_error resends after a 5xx, within its limit" {
+  assert_eq(server_error_outcome(2, 2), (true, 3))
+  assert_eq(server_error_outcome(2, 1), (false, 2))
+  // Off by default.
+  assert_eq(server_error_outcome(1, 0), (false, 1))
+}
+
+///|
+async test "resend_on_server_error does not resend other errors" {
+  let seen = @ref.Ref::Ref(0)
+  let config = @server.ServerConfig::new()
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=datagram => {
+      seen.val += 1
+      match @server.admit_request(datagram.data()[:], config) {
+        Admitted(request) => request.respond_error(400, [], config)
+        Answered(outcome) => outcome
+        Indication(_) => Drop(IndicationReceived)
+      }
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.binding(server.local_address(), resend_on_server_error=4)
+        })
+        assert_true(result is Err(Transaction(Failed(ServerError(_, _)))))
+      })
+    },
+  )
+  assert_eq(seen.val, 1)
+}

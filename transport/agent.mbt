@@ -138,6 +138,11 @@ pub fn UdpAgent::local_address(self : UdpAgent) -> @protocol.TransportAddress {
 /// same credentials, and a redirect back to a server the request went to in
 /// the last five minutes ends it (RFC 8489 §10). Off by default: §10 makes
 /// ALTERNATE-SERVER a usage's choice.
+///
+/// `resend_on_server_error` is how many times a 500–599 error response is
+/// answered by sending the request again as a new transaction (RFC 8489
+/// §6.3.4: the client "MAY resend the request; clients that do so MUST
+/// limit the number of times ... SHOULD be limited to 4"). Default 0.
 pub async fn UdpAgent::request(
   self : UdpAgent,
   destination : @protocol.TransportAddress,
@@ -147,6 +152,7 @@ pub async fn UdpAgent::request(
   credential~ : @engine.CredentialConfig = NoCredential,
   fingerprint~ : Bool = false,
   follow_redirects~ : Bool = false,
+  resend_on_server_error~ : Int32 = 0,
 ) -> Result[Response, TransactionFailure] {
   self.core.request(
     destination,
@@ -156,6 +162,7 @@ pub async fn UdpAgent::request(
     credential,
     fingerprint,
     follow_redirects~,
+    resend_on_server_error~,
   )
 }
 
@@ -200,8 +207,16 @@ pub async fn UdpAgent::binding(
   credential~ : @engine.CredentialConfig = NoCredential,
   fingerprint~ : Bool = false,
   follow_redirects~ : Bool = false,
+  resend_on_server_error~ : Int32 = 0,
 ) -> Result[BindingResult, BindingFailure] {
-  self.core.binding(server, policy, credential, fingerprint, follow_redirects~)
+  self.core.binding(
+    server,
+    policy,
+    credential,
+    fingerprint,
+    follow_redirects~,
+    resend_on_server_error~,
+  )
 }
 
 ///|

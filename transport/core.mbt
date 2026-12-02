@@ -141,14 +141,24 @@ async fn Core::request(
   credential : @engine.CredentialConfig,
   fingerprint : Bool,
   follow_redirects~ : Bool = false,
+  resend_on_server_error~ : Int32 = 0,
 ) -> Result[Response, TransactionFailure] {
   let history = @engine.RedirectHistory::new()
   let mut destination = destination
+  let mut resends = 0
   while true {
     history.record(destination, now_ms=@async.now())
     let outcome = self.request_once(
       destination, stun_method, attributes, policy, credential, fingerprint,
     )
+    // RFC 8489 §6.3.4: a 5xx MAY be resent, a limited number of times.
+    if outcome is Err(Failed(ServerError(code, _))) &&
+      code.code() >= 500 &&
+      code.code() <= 599 &&
+      resends < resend_on_server_error {
+      resends += 1
+      continue
+    }
     guard follow_redirects &&
       outcome is Err(Failed(TryAlternate(alternate))) &&
       alternate
@@ -338,6 +348,7 @@ async fn Core::binding(
   credential : @engine.CredentialConfig,
   fingerprint : Bool,
   follow_redirects~ : Bool = false,
+  resend_on_server_error~ : Int32 = 0,
 ) -> Result[BindingResult, BindingFailure] {
   match
     self.request(
@@ -348,6 +359,7 @@ async fn Core::binding(
       credential,
       fingerprint,
       follow_redirects~,
+      resend_on_server_error~,
     ) {
     Err(failure) => Err(Transaction(failure))
     Ok(response) => {
