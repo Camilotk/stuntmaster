@@ -449,10 +449,12 @@ async test "a caller's own SOFTWARE attribute is not duplicated" {
 }
 
 ///|
-/// A Binding responder that holds each request `delay_ms` and records the
-/// most requests it ever held at once.
-fn slow_responder(
-  delay_ms : Int32,
+/// A Binding responder that holds each request until `release_at` requests
+/// are in flight at once (or 2 s pass), and records the most it ever held.
+/// Waiting for a count rather than sleeping keeps the peak independent of
+/// scheduling delays.
+fn holding_responder(
+  release_at : Int32,
   peak : @ref.Ref[Int32],
 ) -> async (@transport.Datagram) -> @server.ServerOutcome {
   let in_flight = @ref.Ref::Ref(0)
@@ -461,7 +463,14 @@ fn slow_responder(
     if in_flight.val > peak.val {
       peak.val = in_flight.val
     }
-    @async.sleep(delay_ms)
+    for _ in 0..<400 {
+      if in_flight.val >= release_at {
+        break
+      }
+      @async.sleep(5)
+    }
+    // Let any request beyond the limit arrive before answering.
+    @async.sleep(20)
     in_flight.val -= 1
     @server.process_binding_request(
       datagram.data()[:],
@@ -472,11 +481,14 @@ fn slow_responder(
 }
 
 ///|
-async fn peak_outstanding(max_outstanding : Int32?) -> Int32 {
+async fn peak_outstanding(
+  max_outstanding : Int32?,
+  release_at : Int32,
+) -> Int32 {
   let peak = @ref.Ref::Ref(0)
   @transport.with_udp_agent(
     loopback_v4(),
-    on_request=slow_responder(60, peak),
+    on_request=holding_responder(release_at, peak),
     server => {
       @transport.with_udp_agent(loopback_v4(), max_outstanding~, client => {
         let results = @async.with_timeout(TEST_DEADLINE_MS, () => {
@@ -497,8 +509,8 @@ async fn peak_outstanding(max_outstanding : Int32?) -> Int32 {
 /// RFC 8489 §6.2: absent other limits, a client SHOULD limit itself to ten
 /// outstanding transactions to the same server.
 async test "outstanding transactions to one server are limited" {
-  assert_eq(peak_outstanding(Some(2)), 2)
-  assert_eq(peak_outstanding(None), 6)
+  assert_eq(peak_outstanding(Some(2), 2), 2)
+  assert_eq(peak_outstanding(None, 6), 6)
 }
 
 ///|
@@ -549,4 +561,104 @@ async test "the outstanding limit is per destination" {
     },
   )
   assert_true(a_got_request.try_get() is Some(_))
+}
+
+///|
+/// Non-STUN traffic (TURN ChannelData, application data) is not bound by
+/// the STUN size limit.
+async test "send_raw is not limited to the STUN UDP size" {
+  let inbox : @async.Queue[Bytes] = @async.Queue(kind=Unbounded)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_other=datagram => inbox.put(datagram.data()),
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let big = Bytes::make(1000, b'\x40')
+        client.send_raw(big, server.local_address())
+        let got = @async.with_timeout(TEST_DEADLINE_MS, () => inbox.get())
+        assert_eq(got.length(), 1000)
+      })
+    },
+  )
+}
+
+///|
+async test "out-of-range agent settings are rejected" {
+  for
+    setting in [
+      (Some(0), None),
+      (Some(-1), None),
+      (None, Some(19)),
+      (None, Some(65528)),
+    ] {
+    let (max_outstanding, max_message_size) = setting
+    let rejected = try {
+      @transport.with_udp_agent(
+        loopback_v4(),
+        max_outstanding~,
+        max_message_size?,
+        _ => (),
+      )
+      false
+    } catch {
+      @transport.InvalidAgentConfig(_) => true
+      _ => false
+    }
+    assert_true(rejected, msg=@debug.to_string(setting))
+  }
+}
+
+///|
+/// Waiters get freed slots in arrival order, and a waiter cancelled while
+/// in line gives up its place without taking a slot with it.
+async test "outstanding slots are handed out first come, first served" {
+  let order : Array[Byte] = []
+  let release : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=datagram => {
+      let message = @protocol.decode_message(datagram.data()[:]).unwrap()
+      let marker = message.find_attribute(0xC0FE).unwrap().value()[0]
+      if !order.contains(marker) {
+        order.push(marker)
+      }
+      release.get()
+      @server.process_binding_request(
+        datagram.data()[:],
+        datagram.source(),
+        @server.ServerConfig::new(),
+      )
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), max_outstanding=Some(1), client => {
+        let tagged = (marker : Byte) => {
+          async fn() {
+            client.request(server.local_address(), Binding, [
+              @protocol.AttributeFrame::new(0xC0FE, Bytes::make(4, marker)[:]).unwrap(),
+            ])
+          }
+        }
+        @async.with_timeout(TEST_DEADLINE_MS, () => {
+          @async.with_task_group(group => {
+            let first = group.spawn(tagged(b'A'))
+            @async.sleep(30)
+            let cancelled = group.spawn(tagged(b'B'))
+            @async.sleep(10)
+            let second = group.spawn(tagged(b'C'))
+            @async.sleep(10)
+            let third = group.spawn(tagged(b'D'))
+            @async.sleep(10)
+            cancelled.cancel()
+            for _ in 0..<3 {
+              release.put(())
+            }
+            assert_true(first.wait() is Ok(_))
+            assert_true(second.wait() is Ok(_))
+            assert_true(third.wait() is Ok(_))
+          })
+        })
+      })
+    },
+  )
+  assert_eq(order, [b'A', b'C', b'D'])
 }

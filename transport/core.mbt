@@ -63,10 +63,8 @@ priv struct Core {
   /// At most this many transactions to one destination at a time (RFC
   /// 8489 §6.2); `None`: no limit.
   max_outstanding : Int32?
-  /// Transactions in progress per destination, when limited.
-  outstanding : Array[(@protocol.TransportAddress, Int32)]
-  /// Signalled whenever a transaction gives its slot back.
-  slot_freed : @async.CondVar
+  /// Slots per destination, when limited.
+  outstanding : Array[(@protocol.TransportAddress, Slots)]
   /// Set once the transport is gone (a closed stream): new transactions
   /// fail at once instead of waiting for a timeout.
   mut closed : Bool
@@ -87,7 +85,6 @@ fn Core::new(
   {
     max_outstanding,
     outstanding: [],
-    slot_freed: @async.CondVar::Cond(),
     // A `WireText` is already within SOFTWARE's limits, so this encodes.
     software: software.map(text => {
       @protocol.encode_text_attribute(Software(text)).unwrap()
@@ -154,47 +151,76 @@ async fn Core::request(
 }
 
 ///|
-/// How many transactions to `destination` are in progress.
-fn Core::outstanding_to(
+/// One destination's outstanding-transaction slots: how many are taken, and
+/// who is waiting for one, oldest first.
+priv struct Slots {
+  mut in_use : Int32
+  waiting : Array[@async.Queue[Unit]]
+}
+
+///|
+fn Core::slots_for(
   self : Core,
   destination : @protocol.TransportAddress,
-) -> Int32 {
+) -> Slots {
   for entry in self.outstanding {
     if entry.0 == destination {
       return entry.1
     }
   }
-  0
+  let slots = Slots::{ in_use: 0, waiting: [], }
+  self.outstanding.push((destination, slots))
+  slots
 }
 
 ///|
 /// Waits until a transaction to `destination` may start (RFC 8489 §6.2's
-/// outstanding limit), then counts it.
+/// outstanding limit) and takes a slot. Waiters are served first come,
+/// first served: a freed slot is handed to the oldest one.
 async fn Core::take_slot(
   self : Core,
   destination : @protocol.TransportAddress,
 ) -> Unit {
   guard self.max_outstanding is Some(limit) else { return }
-  while self.outstanding_to(destination) >= limit {
-    self.slot_freed.wait()
+  let slots = self.slots_for(destination)
+  if slots.in_use < limit && slots.waiting.is_empty() {
+    slots.in_use += 1
+    return
   }
-  let count = self.outstanding_to(destination)
-  self.outstanding.retain(entry => entry.0 != destination)
-  self.outstanding.push((destination, count + 1))
+  let ticket : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  slots.waiting.push(ticket)
+  let mut granted = false
+  defer (if !granted {
+    // Cancelled while waiting: leave the line, and pass on a slot that
+    // was handed over just before.
+    slots.waiting.retain(waiting => !physical_equal(waiting, ticket))
+    if (ticket.try_get() catch { _ => None }) is Some(_) {
+      self.give_back_slot(destination)
+    }
+  })
+  ticket.get()
+  granted = true
 }
 
 ///|
+/// Gives a slot back: to the oldest waiter if there is one (the count does
+/// not change), otherwise to the pool.
 fn Core::give_back_slot(
   self : Core,
   destination : @protocol.TransportAddress,
 ) -> Unit {
   guard self.max_outstanding is Some(_) else { return }
-  let count = self.outstanding_to(destination)
-  self.outstanding.retain(entry => entry.0 != destination)
-  if count > 1 {
-    self.outstanding.push((destination, count - 1))
+  let slots = self.slots_for(destination)
+  if slots.waiting.is_empty() {
+    slots.in_use -= 1
+    if slots.in_use <= 0 {
+      self.outstanding.retain(entry => entry.0 != destination)
+    }
+  } else {
+    let next = slots.waiting.remove(0)
+    // An unbounded queue never refuses an item.
+    let _ = next.try_put(()) catch { _ => false }
   }
-  self.slot_freed.broadcast()
 }
 
 ///|

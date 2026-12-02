@@ -42,7 +42,8 @@ pub struct UdpAgent {
 /// RFC 8489 §6.1 limit for an unknown path MTU). Pass the path MTU's limit
 /// when it is known, or a larger value for MTU probing (RFC 5780). An
 /// oversized request fails with `Oversized`, an indication raises
-/// `OversizedMessage`, and an oversized response is not sent. Non-STUN
+/// `OversizedMessage`, and an oversized response is dropped without telling
+/// the handler (keep responses small; see `ServerConfig`). Non-STUN
 /// `send_raw` traffic is not limited.
 ///
 /// `software`, if given, is added as a SOFTWARE attribute to every request
@@ -65,6 +66,15 @@ pub async fn[X] with_udp_agent(
   software? : @protocol.WireText,
   max_outstanding~ : Int32? = Some(default_max_outstanding),
 ) -> X {
+  if max_outstanding is Some(limit) && limit < 1 {
+    raise InvalidAgentConfig("max_outstanding must be at least 1, or None")
+  }
+  if max_message_size is Some(limit) &&
+    (limit < @protocol.header_size || limit > max_udp_payload) {
+    raise InvalidAgentConfig(
+      "max_message_size must be between \{@protocol.header_size} and \{max_udp_payload}",
+    )
+  }
   let socket = @socket.UdpServer(
     to_socket_addr(local_address),
     dual_stack=false,
@@ -216,7 +226,8 @@ pub async fn UdpAgent::send_raw(
   data : Bytes,
   destination : @protocol.TransportAddress,
 ) -> Unit {
-  (self.core.send)(data, destination)
+  // Not `core.send`: that one enforces the STUN size limit.
+  self.socket.sendto(data, to_socket_addr(destination))
 }
 
 ///|
@@ -228,6 +239,13 @@ pub fn binding_responder(
   fn(datagram) {
     @server.process_binding_request(datagram.data[:], datagram.source, config)
   }
+}
+
+///|
+/// An agent setting outside its valid range.
+#derive(Debug)
+pub suberror InvalidAgentConfig {
+  InvalidAgentConfig(String)
 }
 
 ///|
