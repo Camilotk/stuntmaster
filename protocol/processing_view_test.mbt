@@ -1,10 +1,10 @@
 ///|
-fn view_frame(attribute_type : UInt) -> @protocol.AttributeFrame {
+fn view_frame(attribute_type : UInt32) -> @protocol.AttributeFrame {
   @protocol.AttributeFrame::new(attribute_type, b"\x00\x00\x00\x00").unwrap()
 }
 
 ///|
-fn view_types(attributes : Array[@protocol.AttributeFrame]) -> Array[UInt] {
+fn view_types(attributes : Array[@protocol.AttributeFrame]) -> Array[UInt32] {
   let message = @protocol.Message::new(
     @protocol.Binding,
     @protocol.SuccessResponse,
@@ -22,10 +22,10 @@ fn view_types(attributes : Array[@protocol.AttributeFrame]) -> Array[UInt] {
 }
 
 ///|
-let view_software : UInt = 0x8022U
+let view_software : UInt32 = 0x8022U
 
 ///|
-let view_unknown : UInt = 0x7FFEU
+let view_unknown : UInt32 = 0x7FFEU
 
 ///|
 test "a message without integrity is processed whole" {

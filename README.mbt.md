@@ -58,7 +58,7 @@ upcoming UDP/TCP/TLS transports build on.
 
 `cmd/main` (native target only):
 
-- `moonbitlang/async@0.21.0`, the async runtime the UDP/TCP/TLS transports
+- `moonbitlang/async@0.22.11`, the async runtime the UDP/TCP/TLS transports
   will run on, scoped so it cannot leak into `protocol`/`engine`; and
 - the production `TransactionId` generator for `engine`'s injectable id
   source, sourcing OS-grade secure randomness from `/dev/urandom` and
@@ -118,7 +118,7 @@ moon test --deny-warn
 
 The module is pure MoonBit and depends only on pinned packages from the
 MoonBit organisation: `moonbitlang/x/crypto@0.5.1` (MD5/SHA-1/SHA-256/HMAC,
-used by `protocol` through one internal adapter) and `moonbitlang/async@0.21.0`
+used by `protocol` through one internal adapter) and `moonbitlang/async@0.22.11`
 (used only by the native-only `cmd/main`). No library package may import
 `cmd/main`. `mux` is frozen (bug fixes only) because RFC 7983 demultiplexing
 is outside the RFC 8489 scope. Secure randomness and the async runtime stay

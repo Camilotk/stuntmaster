@@ -189,7 +189,7 @@ test "an engine client completes a binding against the server" {
 }
 
 ///|
-fn request_with_raw_attribute(attribute_type : UInt, value : Bytes) -> Bytes {
+fn request_with_raw_attribute(attribute_type : UInt32, value : Bytes) -> Bytes {
   @protocol.encode_message(
     @protocol.build_binding_request(server_test_id(), [
       @protocol.AttributeFrame::new(attribute_type, value[:]).unwrap(),

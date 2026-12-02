@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub struct Header {
   stun_method : Method
   message_class : MessageClass
-  body_length : Int
+  body_length : Int32
   transaction_id : TransactionId
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum DecodeError {
   HeaderTooShort
   InvalidMessageType(MessageTypeError)
@@ -16,16 +18,17 @@ pub(all) enum DecodeError {
   TruncatedAttributeHeader
   TruncatedAttributeValue
   TruncatedAttributePadding
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum EncodeError {
   InvalidMessageType(MessageTypeError)
   InvalidBodyLength
   AttributeTypeOutOfRange
   AttributeValueTooLong
   MessageTooLarge
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 pub fn Header::stun_method(self : Header) -> Method {
@@ -38,7 +41,7 @@ pub fn Header::message_class(self : Header) -> MessageClass {
 }
 
 ///|
-pub fn Header::body_length(self : Header) -> Int {
+pub fn Header::body_length(self : Header) -> Int32 {
   self.body_length
 }
 
@@ -77,8 +80,8 @@ pub fn decode_header(input : BytesView) -> Result[Header, DecodeError] {
   if input.length() - header_size < body_length {
     return Err(TruncatedBody)
   }
-  let transaction_id = TransactionId::{ bytes: input[8:20].to_owned() }
-  Ok(Header::{ stun_method, message_class, body_length, transaction_id })
+  let transaction_id = TransactionId::{ bytes: input[8:20].to_owned(), }
+  Ok(Header::{ stun_method, message_class, body_length, transaction_id, })
 }
 
 ///|

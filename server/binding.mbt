@@ -2,6 +2,7 @@
 /// When the server appends FINGERPRINT to what it sends. RFC 8489 leaves
 /// the choice to the usage (§7); a basic server may use it but must not
 /// require it (§12).
+#derive(Eq, @debug.Debug)
 pub(all) enum FingerprintPolicy {
   /// Never append FINGERPRINT.
   NeverFingerprint
@@ -9,11 +10,12 @@ pub(all) enum FingerprintPolicy {
   MirrorRequest
   /// Always append FINGERPRINT (e.g. when multiplexed with other protocols).
   AlwaysFingerprint
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Per-server response settings. Holds no credential store and no
 /// randomness; authentication is configured separately.
+#derive(Eq, @debug.Debug)
 pub struct ServerConfig {
   software : @protocol.WireText?
   fingerprint : FingerprintPolicy
@@ -22,8 +24,8 @@ pub struct ServerConfig {
   priv methods : Array[@protocol.Method]
   /// Comprehension-required attribute types this server understands: RFC
   /// 8489's plus the usage's.
-  priv known_attributes : Array[UInt]
-} derive(Eq, @debug.Debug)
+  priv known_attributes : Array[UInt32]
+}
 
 ///|
 /// `software` becomes the SOFTWARE attribute on every response (§6.3.1.1
@@ -38,9 +40,9 @@ pub struct ServerConfig {
 /// and replies through the `AdmittedRequest`.
 pub fn ServerConfig::new(
   software? : @protocol.WireText,
-  fingerprint? : FingerprintPolicy = MirrorRequest,
-  additional_methods? : ArrayView[@protocol.Method] = [],
-  additional_known_attributes? : ArrayView[UInt] = [],
+  fingerprint~ : FingerprintPolicy = MirrorRequest,
+  additional_methods~ : ArrayView[@protocol.Method] = [],
+  additional_known_attributes~ : ArrayView[UInt32] = [],
 ) -> ServerConfig {
   let methods : Array[@protocol.Method] = []
   for stun_method in supported_methods {
@@ -49,14 +51,14 @@ pub fn ServerConfig::new(
   for stun_method in additional_methods {
     methods.push(stun_method)
   }
-  let known_attributes : Array[UInt] = []
+  let known_attributes : Array[UInt32] = []
   for attribute_type in @protocol.rfc8489_attribute_types {
     known_attributes.push(attribute_type)
   }
   for attribute_type in additional_known_attributes {
     known_attributes.push(attribute_type)
   }
-  ServerConfig::{ software, fingerprint, methods, known_attributes }
+  ServerConfig::{ software, fingerprint, methods, known_attributes, }
 }
 
 ///|
@@ -71,13 +73,14 @@ pub fn ServerConfig::fingerprint(self : ServerConfig) -> FingerprintPolicy {
 
 ///|
 /// The server's verdict for one datagram.
+#derive(Eq, @debug.Debug)
 pub(all) enum ServerOutcome {
   /// Send these bytes back to the request's source (UDP) or on the same
   /// connection (TCP/TLS), per §6.3.1.2.
   Respond(Bytes)
   /// Send nothing.
   Drop(IgnoreReason)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Processes one inbound datagram as an unauthenticated Binding server
@@ -136,7 +139,7 @@ fn accept_request(
 /// comprehension-required attribute types, answered after authentication)
 /// or an indication (never answered).
 priv enum Intake {
-  RequestIntake(@protocol.Message, Array[UInt])
+  RequestIntake(@protocol.Message, Array[UInt32])
   IndicationIntake(@protocol.Message)
 }
 
@@ -180,7 +183,7 @@ fn has_malformed_attribute(request : @protocol.Message) -> Bool {
 /// type in UNKNOWN-ATTRIBUTES (§6.3.1).
 fn unknown_attributes_response(
   request : @protocol.Message,
-  unknown : Array[UInt],
+  unknown : Array[UInt32],
   config : ServerConfig,
   signer : ResponseSigner,
 ) -> ServerOutcome {
@@ -218,7 +221,7 @@ fn software_attributes(
 /// An error response with the standard reason phrase for `code`.
 fn error_response(
   request : @protocol.Message,
-  code : UInt,
+  code : UInt32,
   attributes : Array[@protocol.AttributeFrame],
   config : ServerConfig,
   signer : ResponseSigner,

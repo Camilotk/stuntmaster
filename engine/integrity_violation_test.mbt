@@ -578,7 +578,7 @@ fn anonymous_long_term_binding(
 /// sets "password algorithms" and, when `anonymous`, "username anonymity".
 fn anonymity_challenge(
   id : @protocol.TransactionId,
-  code : UInt,
+  code : UInt32,
   anonymous : Bool,
   suffix : String,
 ) -> Bytes {

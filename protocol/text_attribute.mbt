@@ -1,17 +1,20 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub struct WireText {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum TextAttribute {
   Username(WireText)
   Realm(WireText)
   Nonce(WireText)
   Software(WireText)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum AttributeValueError {
   InvalidTextEncoding
   TextAttributeTooLong
@@ -32,7 +35,7 @@ pub(all) enum AttributeValueError {
   /// ALTERNATE-DOMAIN is not a DNS name of 1–255 ASCII characters
   /// (RFC 8489 §14.16).
   InvalidAlternateDomain
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// RFC 8489 §14.3/§14.8/§14.9/§14.10/§14.14: every text-valued attribute
@@ -76,7 +79,7 @@ pub fn WireText::bytes(self : WireText) -> Bytes {
 /// Number of Unicode scalar values (UTF-8 lead bytes). `bytes` is already
 /// known to be valid UTF-8, so continuation bytes are exactly those matching
 /// `10xxxxxx`.
-pub fn WireText::character_count(self : WireText) -> Int {
+pub fn WireText::character_count(self : WireText) -> Int32 {
   let mut count = 0
   for byte in self.bytes {
     if (byte.to_int() & 0xC0) != 0x80 {

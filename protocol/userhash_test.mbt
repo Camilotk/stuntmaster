@@ -1,7 +1,7 @@
 ///|
 fn hex(bytes : BytesView) -> String {
   let digits = "0123456789abcdef"
-  let builder = StringBuilder::new()
+  let builder = StringBuilder()
   for byte in bytes {
     let value = byte.to_int()
     builder.write_char(digits[value >> 4].unsafe_to_char())

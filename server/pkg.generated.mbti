@@ -36,34 +36,37 @@ pub struct AdmittedRequest {
   // private fields
 }
 pub fn AdmittedRequest::request(Self) -> @protocol.Message
-pub fn AdmittedRequest::respond_error(Self, UInt, ArrayView[@protocol.AttributeFrame], ServerConfig, reason? : @protocol.WireText) -> ServerOutcome
+pub fn AdmittedRequest::respond_error(Self, UInt32, ArrayView[@protocol.AttributeFrame], ServerConfig, reason? : @protocol.WireText) -> ServerOutcome
 pub fn AdmittedRequest::respond_success(Self, ArrayView[@protocol.AttributeFrame], ServerConfig) -> ServerOutcome
 pub fn AdmittedRequest::username(Self) -> String?
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FingerprintPolicy {
   NeverFingerprint
   MirrorRequest
   AlwaysFingerprint
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IgnoreReason {
   Undecodable(@protocol.DecodeError)
   UnexpectedResponse
   UnsupportedMethod(@protocol.Method)
   BadFingerprint
-  UnknownAttributesInIndication(Array[UInt])
+  UnknownAttributesInIndication(Array[UInt32])
   IndicationReceived
   ResponseEncodingFailed
   UnauthenticatedIndication
-  ReservedResponseAttribute(UInt)
-} derive(Eq, @debug.Debug)
+  ReservedResponseAttribute(UInt32)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Inbound {
   ProcessRequest(@protocol.Message)
   ProcessIndication(@protocol.Message)
-  RejectUnknownAttributes(@protocol.Message, Array[UInt])
+  RejectUnknownAttributes(@protocol.Message, Array[UInt32])
   Ignore(IgnoreReason)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct LongTermAuthentication {
   realm : String
@@ -76,19 +79,21 @@ pub struct LongTermAuthentication {
 }
 pub fn LongTermAuthentication::new(String, (@protocol.TransportAddress) -> String, (@protocol.WireText, @protocol.TransportAddress) -> Bool, (String) -> String?, password_algorithms? : @protocol.PasswordAlgorithms, usernames? : Array[String]) -> Self
 
+#derive(Eq, @debug.Debug)
 pub struct ServerConfig {
   software : @protocol.WireText?
   fingerprint : FingerprintPolicy
   // private fields
-} derive(Eq, @debug.Debug)
+}
 pub fn ServerConfig::fingerprint(Self) -> FingerprintPolicy
-pub fn ServerConfig::new(software? : @protocol.WireText, fingerprint? : FingerprintPolicy, additional_methods? : ArrayView[@protocol.Method], additional_known_attributes? : ArrayView[UInt]) -> Self
+pub fn ServerConfig::new(software? : @protocol.WireText, fingerprint? : FingerprintPolicy, additional_methods? : ArrayView[@protocol.Method], additional_known_attributes? : ArrayView[UInt32]) -> Self
 pub fn ServerConfig::software(Self) -> @protocol.WireText?
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ServerOutcome {
   Respond(Bytes)
   Drop(IgnoreReason)
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

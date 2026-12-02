@@ -14,6 +14,7 @@ pub fn classify(Bytes) -> PacketClass
 pub struct MuxPackage {
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PacketClass {
   Stun
   Dtls
@@ -21,7 +22,7 @@ pub(all) enum PacketClass {
   Rtp
   Rtcp
   Unknown
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
 

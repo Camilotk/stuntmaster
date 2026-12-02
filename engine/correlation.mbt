@@ -1,12 +1,13 @@
 ///|
 /// Why an inbound message was rejected as not correlating to an active
 /// request. Every variant leaves `map` and all transactions in it untouched.
+#derive(Eq, @debug.Debug)
 pub(all) enum CorrelationError {
   UnknownTransaction
   UnexpectedMessageClass
   MethodMismatch
   TransactionNotPending
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Validates that `message` is a legitimate response to a still-pending

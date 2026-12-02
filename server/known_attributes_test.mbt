@@ -1,5 +1,5 @@
 ///|
-let ice_priority_type : UInt = 0x0024U
+let ice_priority_type : UInt32 = 0x0024U
 
 ///|
 fn request_with_priority() -> Bytes {

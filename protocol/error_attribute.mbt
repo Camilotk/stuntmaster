@@ -1,13 +1,15 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub struct ErrorCode {
-  code : UInt
+  code : UInt32
   reason : WireText
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub struct UnknownAttributes {
-  values : ReadOnlyArray[UInt]
-} derive(Eq, @debug.Debug)
+  values : ReadOnlyArray[UInt32]
+}
 
 ///|
 /// Builds an ERROR-CODE for sending. RFC 8489 §14.8: the code is 300–699 and
@@ -15,7 +17,7 @@ pub struct UnknownAttributes {
 /// about the phrase length, up to the 763-byte parse limit, because the
 /// phrase is informational.)
 pub fn ErrorCode::new(
-  code : UInt,
+  code : UInt32,
   reason : WireText,
 ) -> Result[ErrorCode, AttributeValueError] {
   if code < 300U || code > 699U {
@@ -23,39 +25,39 @@ pub fn ErrorCode::new(
   } else if !within_character_limit(reason) {
     Err(TextAttributeTooLong)
   } else {
-    Ok(ErrorCode::{ code, reason })
+    Ok(ErrorCode::{ code, reason, })
   }
 }
 
 ///|
-pub fn ErrorCode::code(self : ErrorCode) -> UInt {
+pub fn ErrorCode::code(self : ErrorCode) -> UInt32 {
   self.code
 }
 
 ///|
 /// RFC 8489 §14.8 error codes.
-pub let error_try_alternate : UInt = 300U
+pub let error_try_alternate : UInt32 = 300U
 
 ///|
-pub let error_bad_request : UInt = 400U
+pub let error_bad_request : UInt32 = 400U
 
 ///|
-pub let error_unauthenticated : UInt = 401U
+pub let error_unauthenticated : UInt32 = 401U
 
 ///|
-pub let error_unknown_attribute : UInt = 420U
+pub let error_unknown_attribute : UInt32 = 420U
 
 ///|
-pub let error_stale_nonce : UInt = 438U
+pub let error_stale_nonce : UInt32 = 438U
 
 ///|
-pub let error_server_error : UInt = 500U
+pub let error_server_error : UInt32 = 500U
 
 ///|
 /// The RFC 8489 §14.8 recommended reason phrase for a standard code, or
 /// `None` for codes this specification does not define. Reason phrases are
 /// informational only; receivers must act on the numeric code.
-pub fn standard_error_reason(code : UInt) -> String? {
+pub fn standard_error_reason(code : UInt32) -> String? {
   if code == error_try_alternate {
     Some("Try Alternate")
   } else if code == error_bad_request {
@@ -78,7 +80,7 @@ pub fn standard_error_reason(code : UInt) -> String? {
 /// reason phrase. Non-standard codes in 300–699 get an empty reason phrase;
 /// out-of-range codes fail with `InvalidErrorCode`.
 pub fn ErrorCode::standard(
-  code : UInt,
+  code : UInt32,
 ) -> Result[ErrorCode, AttributeValueError] {
   let reason = match standard_error_reason(code) {
     Some(text) => @utf8.encode(text)
@@ -115,7 +117,7 @@ pub fn decode_error_code(
     Ok(value) => value
     Err(error) => return Err(error)
   }
-  Ok(ErrorCode::{ code: class * 100U + number, reason })
+  Ok(ErrorCode::{ code: class * 100U + number, reason, })
 }
 
 ///|
@@ -136,20 +138,20 @@ pub fn encode_error_code(
 
 ///|
 pub fn UnknownAttributes::new(
-  values : ArrayView[UInt],
+  values : ArrayView[UInt32],
 ) -> Result[UnknownAttributes, EncodeError] {
   for value in values {
     if value > 0xFFFFU {
       return Err(AttributeTypeOutOfRange)
     }
   }
-  Ok(UnknownAttributes::{ values: ReadOnlyArray::from_array(values) })
+  Ok(UnknownAttributes::{ values: ReadOnlyArray::from_array(values), })
 }
 
 ///|
 pub fn UnknownAttributes::values(
   self : UnknownAttributes,
-) -> ReadOnlyArray[UInt] {
+) -> ReadOnlyArray[UInt32] {
   self.values
 }
 
@@ -163,14 +165,14 @@ pub fn decode_unknown_attributes(
   if frame.value.length() % 2 != 0 {
     return Err(InvalidUnknownAttributesLength)
   }
-  let values : Array[UInt] = []
+  let values : Array[UInt32] = []
   for offset = 0; offset < frame.value.length(); offset = offset + 2 {
     match read_u16(frame.value, offset) {
       Ok(value) => values.push(value)
       Err(_) => return Err(InvalidUnknownAttributesLength)
     }
   }
-  Ok(UnknownAttributes::{ values: ReadOnlyArray::from_array(values) })
+  Ok(UnknownAttributes::{ values: ReadOnlyArray::from_array(values), })
 }
 
 ///|

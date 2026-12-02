@@ -1,6 +1,6 @@
 ///|
 /// `count` copies of U+3042 (3 bytes each in UTF-8).
-fn hiragana_a(count : Int) -> Bytes {
+fn hiragana_a(count : Int32) -> Bytes {
   let output = FixedArray::make(count * 3, b'\x00')
   for i in 0..<count {
     output[i * 3] = b'\xE3'

@@ -3,9 +3,10 @@
 /// Binding wrappers) so a caller can tell which transaction a later `Effect`
 /// refers to. It holds the transaction's stable logical id, which survives
 /// challenge retries.
+#derive(Eq, @debug.Debug)
 pub struct TransactionHandle {
   transaction_id : @protocol.TransactionId
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 pub fn TransactionHandle::transaction_id(
@@ -19,22 +20,23 @@ pub fn TransactionHandle::transaction_id(
 pub type BindingHandle = TransactionHandle
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum StartTransactionError {
   EncodeFailed(@protocol.EncodeError)
   AuthenticationSetupFailed(@protocol.AuthenticationError)
   /// The request's own attributes include one the engine adds itself
   /// (`engine_owned_attribute_types`).
-  ReservedAttribute(UInt)
+  ReservedAttribute(UInt32)
   /// One of the transaction's ids is already held by a tracked transaction;
   /// nothing was sent.
   DuplicateTransactionId
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Attributes the engine adds to requests itself and so refuses in a
 /// caller's request attributes: the credential attributes (RFC 8489
 /// §9.1.2, §9.2.5) and FINGERPRINT, which must come after them (§14.7).
-let engine_owned_attribute_types : ReadOnlyArray[UInt] = ReadOnlyArray::from_array([
+let engine_owned_attribute_types : ReadOnlyArray[UInt32] = ReadOnlyArray::from_array([
     @protocol.attribute_username, @protocol.attribute_userhash, @protocol.attribute_realm,
     @protocol.attribute_nonce, @protocol.attribute_password_algorithm, @protocol.attribute_password_algorithms,
     @protocol.attribute_message_integrity, @protocol.attribute_message_integrity_sha256,
@@ -89,8 +91,8 @@ pub fn start_transaction(
   attributes : ArrayView[@protocol.AttributeFrame],
   policy : RetransmissionPolicy,
   credential : CredentialConfig,
-  reliability? : TransportReliability = Unreliable,
-  fingerprint? : Bool = false,
+  reliability~ : TransportReliability = Unreliable,
+  fingerprint~ : Bool = false,
 ) -> Result[(TransactionHandle, Array[Effect]), StartTransactionError] {
   for attribute in attributes {
     if engine_owned_attribute_types.contains(attribute.attribute_type()) {

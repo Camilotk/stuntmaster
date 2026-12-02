@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub struct AttributeFrame {
-  attribute_type : UInt
+  attribute_type : UInt32
   value : BytesView
-} derive(Eq, @debug.Debug)
+}
 
 ///|
-pub fn AttributeFrame::attribute_type(self : AttributeFrame) -> UInt {
+pub fn AttributeFrame::attribute_type(self : AttributeFrame) -> UInt32 {
   self.attribute_type
 }
 
@@ -16,7 +17,7 @@ pub fn AttributeFrame::value(self : AttributeFrame) -> BytesView {
 
 ///|
 pub fn AttributeFrame::new(
-  attribute_type : UInt,
+  attribute_type : UInt32,
   value : BytesView,
 ) -> Result[AttributeFrame, EncodeError] {
   if attribute_type > 0xFFFFU {
@@ -24,12 +25,12 @@ pub fn AttributeFrame::new(
   } else if value.length() > 0xFFFF {
     Err(AttributeValueTooLong)
   } else {
-    Ok(AttributeFrame::{ attribute_type, value })
+    Ok(AttributeFrame::{ attribute_type, value, })
   }
 }
 
 ///|
-fn padded_value_length(value_length : Int) -> Int {
+fn padded_value_length(value_length : Int32) -> Int32 {
   (value_length + 3) / 4 * 4
 }
 
@@ -55,7 +56,7 @@ pub fn parse_attribute_frame(
   if available < padded_value_length(value_length) {
     return Err(TruncatedAttributePadding)
   }
-  Ok(AttributeFrame::{ attribute_type, value: input[4:4 + value_length] })
+  Ok(AttributeFrame::{ attribute_type, value: input[4:4 + value_length], })
 }
 
 ///|

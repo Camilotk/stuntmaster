@@ -7,7 +7,7 @@ fn start_bare_long_term(engine : @engine.Engine) -> @protocol.TransactionId {
 /// An error response with `code` and, when given, a NONCE attribute.
 fn error_response_with_nonce(
   id : @protocol.TransactionId,
-  code : UInt,
+  code : UInt32,
   nonce : @protocol.WireText?,
 ) -> Bytes {
   let attributes = [

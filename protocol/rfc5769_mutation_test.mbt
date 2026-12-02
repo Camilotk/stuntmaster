@@ -1,6 +1,6 @@
 ///|
 /// Byte offset of the first attribute of `attribute_type` in `packet`.
-fn attribute_offset(packet : Bytes, attribute_type : UInt) -> Int {
+fn attribute_offset(packet : Bytes, attribute_type : UInt32) -> Int32 {
   let message = @protocol.decode_message(packet[:]).unwrap()
   let mut offset = 20
   for frame in message.attributes() {
@@ -13,7 +13,7 @@ fn attribute_offset(packet : Bytes, attribute_type : UInt) -> Int {
 }
 
 ///|
-fn flip_bit(packet : Bytes, bit : Int) -> Bytes {
+fn flip_bit(packet : Bytes, bit : Int32) -> Bytes {
   let bytes = packet.to_fixedarray()
   bytes[bit / 8] = bytes[bit / 8] ^ (b'\x01' << (bit % 8))
   Bytes::from_array(bytes)

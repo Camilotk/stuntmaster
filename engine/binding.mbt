@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum StartBindingError {
   EncodeFailed(@protocol.EncodeError)
   /// `generate_id` produced a `TransactionId` already tracked by `engine`
@@ -7,7 +8,7 @@ pub(all) enum StartBindingError {
   /// never waits forever on a `BindingHandle` for a request that never went
   /// out.
   DuplicateTransactionId
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Starts an unauthenticated STUN Binding transaction: allocates a fresh
@@ -23,7 +24,7 @@ pub fn start_binding(
   generate_id : TransactionIdSource,
   destination : @protocol.TransportAddress,
   policy : RetransmissionPolicy,
-  reliability? : TransportReliability = Unreliable,
+  reliability~ : TransportReliability = Unreliable,
 ) -> Result[(BindingHandle, Array[Effect]), StartBindingError] {
   match
     start_transaction(
@@ -226,10 +227,11 @@ fn find_error_code(message : @protocol.Message) -> @protocol.ErrorCode? {
 }
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum MappedAddressError {
   MissingMappedAddress
   AddressDecodeFailed(@protocol.AddressError)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Extracts the mapped endpoint from a Binding success response, preferring

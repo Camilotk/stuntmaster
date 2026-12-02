@@ -1,6 +1,7 @@
 ///|
 /// Why a transaction ended in `Effect::EmitProtocolError` rather than
 /// `Effect::EmitSuccess`.
+#derive(Eq, @debug.Debug)
 pub(all) enum ProtocolErrorReason {
   /// The server returned a STUN error response; `ERROR-CODE` decoded cleanly.
   ServerError(@protocol.ErrorCode)
@@ -14,7 +15,7 @@ pub(all) enum ProtocolErrorReason {
   /// The response carried comprehension-required attributes this stack does
   /// not understand (RFC 8489 §6.3.3, §6.3.4), listed in first-occurrence
   /// order; the response is discarded and the transaction fails.
-  UnknownComprehensionRequired(Array[UInt])
+  UnknownComprehensionRequired(Array[UInt32])
   /// An authenticated, well-formed `300 Try Alternate` (RFC 8489 §10,
   /// §14.8): the server asks the client to retry against another server
   /// with the same credentials and transport. An authenticated 300 lacking a
@@ -30,7 +31,7 @@ pub(all) enum ProtocolErrorReason {
   /// ends the transaction; over an unreliable one they are discarded and
   /// this replaces `EmitTimeout` when the transaction then runs out of time.
   IntegrityViolation
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Everything the engine can ask the outside world to do. The engine never
@@ -38,6 +39,7 @@ pub(all) enum ProtocolErrorReason {
 /// `SendDatagram`/`ScheduleTimer`/`CancelTimer` against real sockets and
 /// clocks, and a caller observes `EmitSuccess`/`EmitProtocolError`/
 /// `EmitTimeout` as the outcome of a transaction.
+#derive(Eq, @debug.Debug)
 pub(all) enum Effect {
   /// Send `message` to `destination`.
   SendDatagram(Bytes, @protocol.TransportAddress)
@@ -62,4 +64,4 @@ pub(all) enum Effect {
   /// transaction; `message` is the indication's processing view
   /// (`Message::processing_view`, RFC 8489 §9).
   EmitIndication(@protocol.Message)
-} derive(Eq, @debug.Debug)
+}

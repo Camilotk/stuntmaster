@@ -9,7 +9,7 @@ fn property_transaction_id() -> @protocol.TransactionId {
 /// Runs every attribute-value decoder on `value`, framed with the type
 /// each expects. Only the absence of a panic is being tested.
 fn decode_with_every_decoder(value : Bytes) -> Unit {
-  let frame = fn(attribute_type : UInt) {
+  let frame = fn(attribute_type : UInt32) {
     @protocol.AttributeFrame::new(attribute_type, value[:]).unwrap()
   }
   for
@@ -100,7 +100,7 @@ test "property: stream framing and fingerprint checks tolerate arbitrary input" 
 ///|
 test "property: PASSWORD-ALGORITHM(S) round trip" {
   @quickcheck.check(
-    (input : (UInt, Bytes, UInt)) => {
+    (input : (UInt32, Bytes, UInt32)) => {
       let (number, parameters, second) = input
       let first = @protocol.PasswordAlgorithm::new(
         number & 0xFFFFU,
@@ -124,7 +124,7 @@ test "property: PASSWORD-ALGORITHM(S) round trip" {
 ///|
 test "property: UNKNOWN-ATTRIBUTES round trip" {
   @quickcheck.check(
-    (values : Array[UInt]) => {
+    (values : Array[UInt32]) => {
       let types = values.map(fn(value) { value & 0xFFFFU })
       let unknown = @protocol.UnknownAttributes::new(types).unwrap()
       @protocol.decode_unknown_attributes(
@@ -141,7 +141,7 @@ test "property: UNKNOWN-ATTRIBUTES round trip" {
 ///|
 test "property: IPv4 and IPv6 addresses round trip through every codec" {
   @quickcheck.check(
-    (input : (UInt, UInt, UInt64, UInt64)) => {
+    (input : (UInt32, UInt32, UInt64, UInt64)) => {
       let (ipv4, port_seed, high, low) = input
       let port = @protocol.Port::new(port_seed & 0xFFFFU).unwrap()
       let ipv4_bytes = FixedArray::make(4, b'\x00')

@@ -1,9 +1,10 @@
 ///|
 /// Why a convenience builder could not produce a `Message`.
+#derive(Eq, @debug.Debug)
 pub(all) enum BindingBuildError {
   EncodeFailed(EncodeError)
   AddressFailed(AddressError)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 fn build_binding(

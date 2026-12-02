@@ -22,7 +22,7 @@ fn encoded(
 }
 
 ///|
-fn filler_attribute(attribute_type : UInt) -> @protocol.AttributeFrame {
+fn filler_attribute(attribute_type : UInt32) -> @protocol.AttributeFrame {
   @protocol.AttributeFrame::new(attribute_type, b"\x00\x00\x00\x00").unwrap()
 }
 

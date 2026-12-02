@@ -39,7 +39,7 @@ fn build_success_response(
 ///|
 fn build_error_response(
   transaction_id : @protocol.TransactionId,
-  code : UInt,
+  code : UInt32,
   reason : String,
 ) -> Bytes {
   let reason_text = @protocol.WireText::from_bytes(@utf8.encode(reason)).unwrap()
@@ -58,7 +58,7 @@ fn build_error_response(
 ///|
 fn build_challenge_response(
   transaction_id : @protocol.TransactionId,
-  code : UInt,
+  code : UInt32,
   realm : String,
   nonce : String,
 ) -> Bytes {
@@ -99,7 +99,7 @@ fn build_signed_success_response(
 /// (e.g. stale-nonce) challenge after a key has already been established.
 fn build_signed_challenge_response(
   transaction_id : @protocol.TransactionId,
-  code : UInt,
+  code : UInt32,
   realm : String,
   nonce : String,
   key : @protocol.LongTermCredentialKey,
@@ -117,7 +117,7 @@ fn build_signed_challenge_response(
 /// on-path attacker can do to a signed message.
 fn append_raw_attribute(
   message : Bytes,
-  attribute_type : UInt,
+  attribute_type : UInt32,
   value : Bytes,
 ) -> Bytes {
   let frame = @protocol.AttributeFrame::new(attribute_type, value[:]).unwrap()
@@ -225,7 +225,7 @@ fn build_method_success_response(
 fn build_method_challenge_response(
   stun_method : @protocol.Method,
   transaction_id : @protocol.TransactionId,
-  code : UInt,
+  code : UInt32,
   realm : String,
   nonce : String,
 ) -> Bytes {

@@ -7,16 +7,17 @@
 /// send (RFC's `Rc - 1`, i.e. `Rc` total requests transmitted).
 /// `final_timeout_ms` is the quiet period after the last retransmission
 /// before giving up (RFC's `Rm * RTO`).
+#derive(Eq, @debug.Debug)
 pub struct RetransmissionPolicy {
   initial_interval_ms : Duration
-  max_retransmits : Int
+  max_retransmits : Int32
   final_timeout_ms : Duration
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 pub fn RetransmissionPolicy::new(
   initial_interval_ms : Duration,
-  max_retransmits : Int,
+  max_retransmits : Int32,
   final_timeout_ms : Duration,
 ) -> RetransmissionPolicy {
   RetransmissionPolicy::{
@@ -54,7 +55,7 @@ pub let reliable_transport_policy : RetransmissionPolicy = RetransmissionPolicy:
 /// switches to the fixed final quiet period once the budget is exhausted.
 fn RetransmissionPolicy::wait_after(
   self : RetransmissionPolicy,
-  sends_so_far : Int,
+  sends_so_far : Int32,
 ) -> Duration {
   if sends_so_far >= self.max_retransmits {
     self.final_timeout_ms

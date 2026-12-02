@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum AuthenticationError {
   InvalidIntegrityLength
   InvalidSha256IntegrityLength
@@ -10,9 +11,9 @@ pub(all) enum AuthenticationError {
   MessageIntegrityAlreadyPresent
   MissingMessageIntegrity
   InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
-  UnsupportedPasswordAlgorithm(UInt)
+  UnsupportedPasswordAlgorithm(UInt32)
   CredentialPreparationFailed(PrecisError)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 pub struct ShortTermCredential {
@@ -27,7 +28,7 @@ pub struct LongTermCredentialKey {
 ///|
 /// Creates a short-term credential by copying caller-preprocessed password bytes.
 pub fn ShortTermCredential::new(password : BytesView) -> ShortTermCredential {
-  ShortTermCredential::{ key: password.to_owned() }
+  ShortTermCredential::{ key: password.to_owned(), }
 }
 
 ///|
@@ -136,9 +137,9 @@ pub fn LongTermCredentialKey::from_credentials_with_algorithm(
   }
   let input = long_term_key_input(username, realm, password)
   if algorithm.algorithm() == password_algorithm_md5 {
-    Ok(LongTermCredentialKey::{ bytes: md5_digest(input[:]) })
+    Ok(LongTermCredentialKey::{ bytes: md5_digest(input[:]), })
   } else if algorithm.algorithm() == password_algorithm_sha256 {
-    Ok(LongTermCredentialKey::{ bytes: sha256_digest(input[:]) })
+    Ok(LongTermCredentialKey::{ bytes: sha256_digest(input[:]), })
   } else {
     Err(UnsupportedPasswordAlgorithm(algorithm.algorithm()))
   }
@@ -154,7 +155,7 @@ pub fn LongTermCredentialKey::from_raw_credentials(
   username : StringView,
   realm : StringView,
   password : StringView,
-  algorithm? : PasswordAlgorithm = PasswordAlgorithm::md5(),
+  algorithm~ : PasswordAlgorithm = PasswordAlgorithm::md5(),
 ) -> Result[LongTermCredentialKey, AuthenticationError] {
   let prepared : Array[String] = []
   for field in [username, realm, password] {

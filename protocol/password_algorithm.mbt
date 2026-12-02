@@ -2,41 +2,42 @@
 /// One password algorithm entry (RFC 8489 §14.12 / §18.5.1): a 16-bit
 /// algorithm number plus opaque parameters. Both registered algorithms,
 /// MD5 (0x0001) and SHA-256 (0x0002), take empty parameters.
+#derive(Eq, @debug.Debug)
 pub struct PasswordAlgorithm {
-  algorithm : UInt
+  algorithm : UInt32
   parameters : Bytes
-} derive(Eq, @debug.Debug)
+}
 
 ///|
-pub let password_algorithm_md5 : UInt = 0x0001U
+pub let password_algorithm_md5 : UInt32 = 0x0001U
 
 ///|
-pub let password_algorithm_sha256 : UInt = 0x0002U
+pub let password_algorithm_sha256 : UInt32 = 0x0002U
 
 ///|
 pub fn PasswordAlgorithm::new(
-  algorithm : UInt,
+  algorithm : UInt32,
   parameters : BytesView,
 ) -> Result[PasswordAlgorithm, AttributeValueError] {
   if algorithm > 0xFFFFU || parameters.length() > 0xFFFF {
     Err(PasswordAlgorithmOutOfRange)
   } else {
-    Ok(PasswordAlgorithm::{ algorithm, parameters: parameters.to_owned() })
+    Ok(PasswordAlgorithm::{ algorithm, parameters: parameters.to_owned(), })
   }
 }
 
 ///|
 pub fn PasswordAlgorithm::md5() -> PasswordAlgorithm {
-  PasswordAlgorithm::{ algorithm: password_algorithm_md5, parameters: b"" }
+  PasswordAlgorithm::{ algorithm: password_algorithm_md5, parameters: b"", }
 }
 
 ///|
 pub fn PasswordAlgorithm::sha256() -> PasswordAlgorithm {
-  PasswordAlgorithm::{ algorithm: password_algorithm_sha256, parameters: b"" }
+  PasswordAlgorithm::{ algorithm: password_algorithm_sha256, parameters: b"", }
 }
 
 ///|
-pub fn PasswordAlgorithm::algorithm(self : PasswordAlgorithm) -> UInt {
+pub fn PasswordAlgorithm::algorithm(self : PasswordAlgorithm) -> UInt32 {
   self.algorithm
 }
 
@@ -50,7 +51,7 @@ pub fn PasswordAlgorithm::parameters(self : PasswordAlgorithm) -> BytesView {
 fn PasswordAlgorithm::write_into(
   self : PasswordAlgorithm,
   output : FixedArray[Byte],
-  offset : Int,
+  offset : Int32,
 ) -> Unit {
   output[offset] = (self.algorithm >> 8).to_byte()
   output[offset + 1] = self.algorithm.to_byte()
@@ -69,7 +70,7 @@ fn PasswordAlgorithm::write_into(
 /// *unpadded* bytes it occupies (`4 + parameter length`).
 fn read_password_algorithm(
   input : BytesView,
-) -> Result[(PasswordAlgorithm, Int), AttributeValueError] {
+) -> Result[(PasswordAlgorithm, Int32), AttributeValueError] {
   let algorithm = match read_u16(input, 0) {
     Ok(value) => value
     Err(_) => return Err(InvalidPasswordAlgorithmLength)
@@ -128,15 +129,16 @@ pub fn encode_password_algorithm(
 /// PASSWORD-ALGORITHMS (RFC 8489 §14.11): the server's ordered list of
 /// acceptable algorithms. The client picks the first one it supports
 /// (§9.2.5).
+#derive(Eq, @debug.Debug)
 pub struct PasswordAlgorithms {
   entries : ReadOnlyArray[PasswordAlgorithm]
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 pub fn PasswordAlgorithms::new(
   entries : ArrayView[PasswordAlgorithm],
 ) -> PasswordAlgorithms {
-  PasswordAlgorithms::{ entries: ReadOnlyArray::from_array(entries) }
+  PasswordAlgorithms::{ entries: ReadOnlyArray::from_array(entries), }
 }
 
 ///|
@@ -151,7 +153,7 @@ pub fn PasswordAlgorithms::entries(
 /// consistency check a server applies to a request's PASSWORD-ALGORITHM.
 pub fn PasswordAlgorithms::contains(
   self : PasswordAlgorithms,
-  algorithm : UInt,
+  algorithm : UInt32,
 ) -> Bool {
   for entry in self.entries {
     if entry.algorithm == algorithm {
@@ -182,7 +184,7 @@ pub fn decode_password_algorithms(
     entries.push(entry)
     offset += padded_value_length(consumed)
   }
-  Ok(PasswordAlgorithms::{ entries: ReadOnlyArray::from_array(entries) })
+  Ok(PasswordAlgorithms::{ entries: ReadOnlyArray::from_array(entries), })
 }
 
 ///|

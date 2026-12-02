@@ -41,7 +41,7 @@ pub fn LongTermAuthentication::new(
   nonce_is_fresh : (@protocol.WireText, @protocol.TransportAddress) -> Bool,
   lookup_password : (String) -> String?,
   password_algorithms? : @protocol.PasswordAlgorithms,
-  usernames? : Array[String] = [],
+  usernames~ : Array[String] = [],
 ) -> LongTermAuthentication {
   LongTermAuthentication::{
     realm,
@@ -406,7 +406,7 @@ fn challenge(
   config : ServerConfig,
   auth : LongTermAuthentication,
   source : @protocol.TransportAddress,
-  code : UInt,
+  code : UInt32,
   signer : ResponseSigner,
 ) -> ServerOutcome {
   match auth.challenge_attributes(source) {

@@ -4,7 +4,10 @@
 /// the HMAC, computed per RFC 8489 §14.6 with the header length pointing at
 /// the end of that (truncated) attribute. Whitebox because the public API
 /// deliberately emits only full 32-byte values.
-fn build_truncated_sha256_request(key : BytesView, value_length : Int) -> Bytes {
+fn build_truncated_sha256_request(
+  key : BytesView,
+  value_length : Int32,
+) -> Bytes {
   let prefix = b"\x00\x01\x00\x08\x21\x12\xA4\x42\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x80\x22\x00\x04test"
   let covered = prefix.to_array()
   let covered_length = 8 + 4 + value_length
@@ -30,7 +33,7 @@ fn build_truncated_sha256_request(key : BytesView, value_length : Int) -> Bytes 
 }
 
 ///|
-fn flip_bit(bytes : Bytes, index : Int) -> Bytes {
+fn flip_bit(bytes : Bytes, index : Int32) -> Bytes {
   let output = bytes.to_array()
   output[index] = (output[index].to_uint() ^ 1U).to_byte()
   Bytes::from_array(output)

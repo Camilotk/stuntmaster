@@ -1,5 +1,6 @@
 ///|
 /// Transports a STUN server can be discovered for (RFC 8489 §8).
+#derive(Eq, @debug.Debug)
 pub(all) enum DiscoveryTransport {
   Udp
   Tcp
@@ -7,12 +8,12 @@ pub(all) enum DiscoveryTransport {
   Tls
   /// DTLS over UDP.
   Dtls
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// RFC 8489 §8 / §18.9: 3478 for STUN over UDP and TCP, 5349 for STUN over
 /// TLS and DTLS.
-pub fn default_port(transport : DiscoveryTransport) -> Int {
+pub fn default_port(transport : DiscoveryTransport) -> Int32 {
   match transport {
     Udp | Tcp => 3478
     Tls | Dtls => 5349
@@ -38,30 +39,31 @@ pub fn srv_query_name(
 
 ///|
 /// One DNS SRV answer (RFC 2782).
+#derive(Eq, @debug.Debug)
 pub struct SrvRecord {
-  priority : Int
-  weight : Int
+  priority : Int32
+  weight : Int32
   target : String
-  port : Int
-} derive(Eq, @debug.Debug)
-
-///|
-pub fn SrvRecord::new(
-  priority : Int,
-  weight : Int,
-  target : String,
-  port : Int,
-) -> SrvRecord {
-  SrvRecord::{ priority, weight, target, port }
+  port : Int32
 }
 
 ///|
-pub fn SrvRecord::priority(self : SrvRecord) -> Int {
+pub fn SrvRecord::new(
+  priority : Int32,
+  weight : Int32,
+  target : String,
+  port : Int32,
+) -> SrvRecord {
+  SrvRecord::{ priority, weight, target, port, }
+}
+
+///|
+pub fn SrvRecord::priority(self : SrvRecord) -> Int32 {
   self.priority
 }
 
 ///|
-pub fn SrvRecord::weight(self : SrvRecord) -> Int {
+pub fn SrvRecord::weight(self : SrvRecord) -> Int32 {
   self.weight
 }
 
@@ -71,7 +73,7 @@ pub fn SrvRecord::target(self : SrvRecord) -> String {
 }
 
 ///|
-pub fn SrvRecord::port(self : SrvRecord) -> Int {
+pub fn SrvRecord::port(self : SrvRecord) -> Int32 {
   self.port
 }
 
@@ -86,14 +88,14 @@ pub fn SrvRecord::port(self : SrvRecord) -> Int {
 /// `0..=n`. It is injected because this package owns no randomness.
 pub fn order_srv_records(
   records : ArrayView[SrvRecord],
-  random_up_to : (Int) -> Int,
+  random_up_to : (Int32) -> Int32,
 ) -> Array[SrvRecord] {
   if records.length() == 1 && records[0].target == "." {
     return []
   }
   // Distinct priorities, ascending; records keep their received order
   // within a priority (no reliance on sort stability).
-  let priorities : Array[Int] = []
+  let priorities : Array[Int32] = []
   for record in records {
     if !priorities.contains(record.priority) {
       priorities.push(record.priority)

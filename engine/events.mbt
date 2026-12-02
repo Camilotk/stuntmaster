@@ -1,7 +1,7 @@
 ///|
 /// Milliseconds. The engine never reads a clock or a timer service itself —
 /// durations are opaque values it only ever passes through in effects.
-pub type Duration = Int
+pub type Duration = Int32
 
 ///|
 /// Identifies one scheduled timer for one transaction at one generation.
@@ -11,17 +11,18 @@ pub type Duration = Int
 /// overtaken by a response, a fresh challenge-retry request, cancellation)
 /// be told apart from the transaction's current outstanding timer. See
 /// `timer_guard.mbt`.
+#derive(Eq, @debug.Debug)
 pub struct TimerId {
   transaction_id : @protocol.TransactionId
-  generation : Int
-} derive(Eq, @debug.Debug)
+  generation : Int32
+}
 
 ///|
 pub fn TimerId::new(
   transaction_id : @protocol.TransactionId,
-  generation : Int,
+  generation : Int32,
 ) -> TimerId {
-  TimerId::{ transaction_id, generation }
+  TimerId::{ transaction_id, generation, }
 }
 
 ///|
@@ -30,7 +31,7 @@ pub fn TimerId::transaction_id(self : TimerId) -> @protocol.TransactionId {
 }
 
 ///|
-pub fn TimerId::generation(self : TimerId) -> Int {
+pub fn TimerId::generation(self : TimerId) -> Int32 {
   self.generation
 }
 
@@ -41,10 +42,11 @@ pub fn TimerId::generation(self : TimerId) -> Int {
 /// the transaction times out (unreliable) or ending the transaction at once
 /// (reliable). Retransmission timing is chosen separately through
 /// `RetransmissionPolicy`; pair `Reliable` with `reliable_transport_policy`.
+#derive(Eq, @debug.Debug)
 pub(all) enum TransportReliability {
   Unreliable
   Reliable
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Everything the engine needs to start tracking one outbound STUN
@@ -55,6 +57,7 @@ pub(all) enum TransportReliability {
 /// `authenticated_binding.mbt`) rather than built inside the engine, since
 /// the engine has no opinion on STUN method semantics beyond correlating
 /// responses.
+#derive(Eq, @debug.Debug)
 pub struct OutboundRequest {
   transaction_id : @protocol.TransactionId
   stun_method : @protocol.Method
@@ -62,14 +65,14 @@ pub struct OutboundRequest {
   message : Bytes
   policy : RetransmissionPolicy
   credential : CredentialConfig
-  challenge_retry_limit : Int
+  challenge_retry_limit : Int32
   /// Transaction ids for challenge retries, drawn up front because the
   /// engine owns no randomness. RFC 8489 §5 requires a new id for every new
   /// request, so a retry is only possible while one is left.
   priv retry_transaction_ids : Array[@protocol.TransactionId]
   /// How many 438 (Stale Nonce) responses may be answered with a retry,
   /// separately from `challenge_retry_limit`, which counts 401 retries.
-  priv stale_nonce_retry_limit : Int
+  priv stale_nonce_retry_limit : Int32
   /// The transport the request is sent over (default `Unreliable`).
   priv transport_reliability : TransportReliability
   /// The request's own attributes (without credentials), so a challenge
@@ -79,7 +82,7 @@ pub struct OutboundRequest {
   /// (RFC 8489 §7: "When the FINGERPRINT extension is used, an agent
   /// includes the FINGERPRINT attribute in messages it sends").
   priv fingerprint : Bool
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// A request with no retry transaction ids. For a `LongTerm` credential,
@@ -95,7 +98,7 @@ pub fn OutboundRequest::new(
   message : Bytes,
   policy : RetransmissionPolicy,
   credential : CredentialConfig,
-  challenge_retry_limit : Int,
+  challenge_retry_limit : Int32,
 ) -> OutboundRequest {
   OutboundRequest::{
     transaction_id,
@@ -137,7 +140,7 @@ pub fn OutboundRequest::with_request_attributes(
   self : OutboundRequest,
   attributes : ArrayView[@protocol.AttributeFrame],
 ) -> OutboundRequest {
-  OutboundRequest::{ ..self, request_attributes: attributes.to_owned() }
+  OutboundRequest::{ ..self, request_attributes: attributes.to_owned(), }
 }
 
 ///|
@@ -147,7 +150,7 @@ pub fn OutboundRequest::with_transport_reliability(
   self : OutboundRequest,
   reliability : TransportReliability,
 ) -> OutboundRequest {
-  OutboundRequest::{ ..self, transport_reliability: reliability }
+  OutboundRequest::{ ..self, transport_reliability: reliability, }
 }
 
 ///|
@@ -163,9 +166,9 @@ pub fn OutboundRequest::with_transport_reliability(
 /// discarded and the transaction runs on to its timeout.
 pub fn OutboundRequest::with_stale_nonce_retry_limit(
   self : OutboundRequest,
-  limit : Int,
+  limit : Int32,
 ) -> OutboundRequest {
-  OutboundRequest::{ ..self, stale_nonce_retry_limit: limit }
+  OutboundRequest::{ ..self, stale_nonce_retry_limit: limit, }
 }
 
 ///|
@@ -176,7 +179,7 @@ pub fn OutboundRequest::with_retry_transaction_ids(
   self : OutboundRequest,
   ids : ArrayView[@protocol.TransactionId],
 ) -> OutboundRequest {
-  OutboundRequest::{ ..self, retry_transaction_ids: ids.to_owned() }
+  OutboundRequest::{ ..self, retry_transaction_ids: ids.to_owned(), }
 }
 
 ///|
@@ -184,6 +187,7 @@ pub fn OutboundRequest::with_retry_transaction_ids(
 /// I/O, reads a clock, or generates randomness — every state change is
 /// driven by one of these, fed in by a transport driver (Phase 11+) or a
 /// higher-level flow (`binding.mbt`).
+#derive(Eq, @debug.Debug)
 pub(all) enum Event {
   /// Raw bytes received from the network, not yet decoded.
   MessageReceived(Bytes)
@@ -195,4 +199,4 @@ pub(all) enum Event {
   TransportFailed(@protocol.TransactionId)
   /// The caller wants to abandon a transaction before it completes.
   TransactionCancelled(@protocol.TransactionId)
-} derive(Eq, @debug.Debug)
+}

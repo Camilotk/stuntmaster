@@ -1,9 +1,9 @@
 ///|
 fn generated_message(
   value : Bytes,
-  method_number : UInt,
-  class_number : UInt,
-  attribute_seed : UInt,
+  method_number : UInt32,
+  class_number : UInt32,
+  attribute_seed : UInt32,
 ) -> @protocol.Message {
   let number = method_number & 0x0FFFU
   let stun_method = if number == 1U {
@@ -54,7 +54,7 @@ test "property: bounded arbitrary input never crashes decoder" {
 ///|
 test "property: valid generated messages round trip" {
   @quickcheck.check(
-    (input : (Bytes, UInt, UInt, UInt)) => {
+    (input : (Bytes, UInt32, UInt32, UInt32)) => {
       let (value, method_number, class_number, attribute_seed) = input
       let message = generated_message(
         value, method_number, class_number, attribute_seed,
@@ -86,7 +86,7 @@ test "property: attribute traversal stays bounded" {
 ///|
 test "property: encoded length matches body size" {
   @quickcheck.check(
-    (input : (Bytes, UInt, UInt, UInt)) => {
+    (input : (Bytes, UInt32, UInt32, UInt32)) => {
       let (value, method_number, class_number, attribute_seed) = input
       let message = generated_message(
         value, method_number, class_number, attribute_seed,

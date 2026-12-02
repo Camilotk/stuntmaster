@@ -18,7 +18,7 @@ pub fn send_binding_indication(
 /// is anything that fails `fingerprint_acceptable` upstream.
 fn indication_effects(
   message : @protocol.Message,
-  known_attributes : Array[UInt],
+  known_attributes : Array[UInt32],
 ) -> Array[Effect] {
   match message.unknown_comprehension_required(known_attributes) {
     [] => [EmitIndication(message)]

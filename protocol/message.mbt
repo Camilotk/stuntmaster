@@ -1,8 +1,9 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub struct Message {
   header : Header
   attributes : ReadOnlyArray[AttributeFrame]
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 pub fn Message::header(self : Message) -> Header {
@@ -21,7 +22,7 @@ pub fn Message::attributes(self : Message) -> ReadOnlyArray[AttributeFrame] {
 /// that rule is applied uniformly.
 pub fn Message::find_attribute(
   self : Message,
-  attribute_type : UInt,
+  attribute_type : UInt32,
 ) -> AttributeFrame? {
   for attribute in self.attributes {
     if attribute.attribute_type == attribute_type {
@@ -37,7 +38,7 @@ pub fn Message::find_attribute(
 /// `find_attribute`.
 pub fn Message::find_attributes(
   self : Message,
-  attribute_type : UInt,
+  attribute_type : UInt32,
 ) -> Array[AttributeFrame] {
   let matches : Array[AttributeFrame] = []
   for attribute in self.attributes {
@@ -70,7 +71,7 @@ pub fn Message::processing_view(self : Message) -> Message {
   // append `[X, MESSAGE-INTEGRITY]` to a SHA-256-only message and bring X
   // back into the view.
   let kept : Array[AttributeFrame] = []
-  let mut boundary : UInt? = None
+  let mut boundary : UInt32? = None
   for attribute in self.attributes {
     let attribute_type = attribute.attribute_type
     match boundary {
@@ -97,18 +98,18 @@ pub fn Message::processing_view(self : Message) -> Message {
   let attributes = ReadOnlyArray::from_array(kept)
   match encoded_body_length(attributes) {
     Ok(body_length) =>
-      Message::{ header: Header::{ ..self.header, body_length, }, attributes }
+      Message::{ header: Header::{ ..self.header, body_length, }, attributes, }
     // Unreachable: the kept frames are a subset of a message that already
     // fit, so their total length fits too. Should it ever happen, still drop
     // the ignored attributes (fail closed) rather than abort or return them.
-    Err(_) => Message::{ header: self.header, attributes }
+    Err(_) => Message::{ header: self.header, attributes, }
   }
 }
 
 ///|
 fn encoded_body_length(
   attributes : ReadOnlyArray[AttributeFrame],
-) -> Result[Int, EncodeError] {
+) -> Result[Int32, EncodeError] {
   let mut body_length = 0
   for attribute in attributes {
     if attribute.attribute_type > 0xFFFFU {
@@ -147,7 +148,7 @@ pub fn Message::new(
   // the wire codec would already encode them identically.
   let stun_method = Method::from_number(method_number(stun_method))
   Ok(Message::{
-    header: Header::{ stun_method, message_class, body_length, transaction_id },
+    header: Header::{ stun_method, message_class, body_length, transaction_id, },
     attributes,
   })
 }
@@ -164,7 +165,7 @@ pub fn decode_message(input : BytesView) -> Result[Message, DecodeError] {
     Ok(value) => value
     Err(error) => return Err(error)
   }
-  Ok(Message::{ header, attributes: ReadOnlyArray::from_array(attributes) })
+  Ok(Message::{ header, attributes: ReadOnlyArray::from_array(attributes), })
 }
 
 ///|

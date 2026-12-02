@@ -2,17 +2,18 @@
 /// What `next_stream_message_length` learned from the front of a stream
 /// buffer (RFC 8489 §6.2.2: over TCP/TLS, STUN messages are delimited only
 /// by the header's message length).
+#derive(Eq, @debug.Debug)
 pub(all) enum StreamFrame {
   /// At least this many more bytes are needed before the next message's
   /// extent is known or complete.
-  NeedMore(Int)
+  NeedMore(Int32)
   /// The buffer starts with a complete message of exactly this many bytes
   /// (20-byte header plus body); any bytes after it belong to the next one.
-  Complete(Int)
+  Complete(Int32)
   /// The buffer does not start with a STUN header; the stream cannot be
   /// resynchronised and should be closed.
   Invalid(DecodeError)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Finds the extent of the STUN message at the front of `buffer`. Checks the

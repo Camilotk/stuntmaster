@@ -1,5 +1,5 @@
 ///|
-let ice_priority : UInt = 0x0024U
+let ice_priority : UInt32 = 0x0024U
 
 ///|
 fn success_with_priority(id : @protocol.TransactionId) -> Bytes {

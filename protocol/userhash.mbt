@@ -2,12 +2,13 @@
 /// USERHASH (RFC 8489 §14.4): a 32-byte SHA-256 that lets a client identify
 /// itself without sending USERNAME in the clear when the server advertises
 /// username anonymity in its NONCE cookie (§9.2.5).
+#derive(Eq, @debug.Debug)
 pub struct Userhash {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 
 ///|
-pub let userhash_size : Int = 32
+pub let userhash_size : Int32 = 32
 
 ///|
 pub fn Userhash::from_bytes(
@@ -16,7 +17,7 @@ pub fn Userhash::from_bytes(
   if bytes.length() != userhash_size {
     Err(InvalidUserhashLength)
   } else {
-    Ok(Userhash::{ bytes: bytes.to_owned() })
+    Ok(Userhash::{ bytes: bytes.to_owned(), })
   }
 }
 
@@ -44,7 +45,7 @@ pub fn Userhash::compute(username : StringView, realm : StringView) -> Userhash 
     0,
     realm_bytes.length(),
   )
-  Userhash::{ bytes: sha256_digest(Bytes::from_array(input)[:]) }
+  Userhash::{ bytes: sha256_digest(Bytes::from_array(input)[:]), }
 }
 
 ///|

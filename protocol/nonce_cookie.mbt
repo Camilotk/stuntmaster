@@ -7,24 +7,25 @@ pub let nonce_cookie_prefix : String = "obMatJos2"
 
 ///|
 /// Length of `nonce_cookie_prefix` plus the four base64 characters.
-pub let nonce_cookie_length : Int = 13
+pub let nonce_cookie_length : Int32 = 13
 
 ///|
 /// The 24-bit STUN Security Features field (RFC 8489 §18.1). Bit 0 is the
 /// most significant bit of the first byte.
+#derive(Eq, @debug.Debug)
 pub struct SecurityFeatures {
-  bits : UInt
-} derive(Eq, @debug.Debug)
+  bits : UInt32
+}
 
 ///|
-let feature_password_algorithms : UInt = 0x800000U
+let feature_password_algorithms : UInt32 = 0x800000U
 
 ///|
-let feature_username_anonymity : UInt = 0x400000U
+let feature_username_anonymity : UInt32 = 0x400000U
 
 ///|
 pub fn SecurityFeatures::none() -> SecurityFeatures {
-  SecurityFeatures::{ bits: 0U }
+  SecurityFeatures::{ bits: 0U, }
 }
 
 ///|
@@ -59,7 +60,7 @@ pub fn SecurityFeatures::username_anonymity(self : SecurityFeatures) -> Bool {
 ///|
 /// The raw 24-bit field, including any bits this library does not interpret
 /// (bits 2–23 are unassigned in RFC 8489 and are preserved as received).
-pub fn SecurityFeatures::bits(self : SecurityFeatures) -> UInt {
+pub fn SecurityFeatures::bits(self : SecurityFeatures) -> UInt32 {
   self.bits
 }
 
@@ -70,7 +71,7 @@ let base64_alphabet : String = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuv
 /// The four base64 characters encoding the 24-bit field (no padding is ever
 /// needed for exactly three bytes).
 pub fn SecurityFeatures::encode(self : SecurityFeatures) -> String {
-  let builder = StringBuilder::new()
+  let builder = StringBuilder()
   for shift in [18, 12, 6, 0] {
     let index = ((self.bits >> shift) & 0x3FU).reinterpret_as_int()
     builder.write_char(base64_alphabet[index].unsafe_to_char())
@@ -86,7 +87,7 @@ pub fn SecurityFeatures::nonce_cookie(self : SecurityFeatures) -> String {
 
 ///|
 /// The base64 (RFC 4648 §4) value of one ASCII byte, or `None`.
-fn base64_byte_value(byte : Byte) -> UInt? {
+fn base64_byte_value(byte : Byte) -> UInt32? {
   let b = byte.to_uint()
   if b >= 0x41U && b <= 0x5AU {
     Some(b - 0x41U) // 'A'..'Z'

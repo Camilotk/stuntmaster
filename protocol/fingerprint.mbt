@@ -1,4 +1,5 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum FingerprintError {
   InvalidFingerprintLength
   UnsupportedFingerprintAttribute
@@ -10,12 +11,13 @@ pub(all) enum FingerprintError {
   FingerprintNotLast
   FingerprintMismatch
   InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub struct Fingerprint {
-  value : UInt
-} derive(Eq, @debug.Debug)
+  value : UInt32
+}
 
 ///|
 pub fn Fingerprint::from_bytes(
@@ -31,7 +33,7 @@ pub fn Fingerprint::from_bytes(
 }
 
 ///|
-pub fn Fingerprint::value(self : Fingerprint) -> UInt {
+pub fn Fingerprint::value(self : Fingerprint) -> UInt32 {
   self.value
 }
 
@@ -59,7 +61,7 @@ pub fn encode_fingerprint(fingerprint : Fingerprint) -> AttributeFrame {
 }
 
 ///|
-fn fingerprint_body_end(input : BytesView) -> Result[Int, FingerprintError] {
+fn fingerprint_body_end(input : BytesView) -> Result[Int32, FingerprintError] {
   let header = match decode_header(input) {
     Ok(value) => value
     Err(error) => return Err(InvalidFingerprintMessage(error))
@@ -73,7 +75,7 @@ fn fingerprint_body_end(input : BytesView) -> Result[Int, FingerprintError] {
 }
 
 ///|
-fn fingerprint_checksum(input : Bytes) -> UInt {
+fn fingerprint_checksum(input : Bytes) -> UInt32 {
   let checksum = @crc32.crc32(input)
   (
     (checksum[0].to_uint() << 24) |

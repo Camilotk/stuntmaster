@@ -2,7 +2,7 @@
 /// Vendored IEEE CRC-32 (poly 0xEDB88320 reflected) for FINGERPRINT.
 /// Isolated so the STUN protocol package can drop this provider without
 /// touching protocol code. Verified against Python `zlib.crc32`.
-let table : Array[UInt] = (fn() {
+let table : Array[UInt32] = (fn() {
   let t = Array::make(256, 0U)
   for i in 0..<256 {
     let mut c = i.reinterpret_as_uint()

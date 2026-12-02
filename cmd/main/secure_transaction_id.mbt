@@ -33,7 +33,7 @@
 /// runs inside the async runtime, is the right place to replace this with
 /// a source that refills the pool in the background before it empties.
 pub async fn make_secure_transaction_id_source(
-  pool_bytes? : Int = 65536,
+  pool_bytes~ : Int32 = 65536,
 ) -> @engine.TransactionIdSource {
   guard pool_bytes > 0 && pool_bytes % @protocol.transaction_id_size == 0 else {
     abort(

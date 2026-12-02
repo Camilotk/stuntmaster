@@ -4,18 +4,20 @@
 /// handling (`Engine::handle_timer_fired`) both need to distinguish "still
 /// pending" from "already finished" for a transaction id that is still
 /// present.
+#derive(Eq, @debug.Debug)
 pub(all) enum TransactionState {
   Pending
   Completed
   Failed
   Cancelled
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// One tracked STUN transaction. Fields are mutable in place — the engine
 /// mutates the `Transaction` returned by `TransactionMap::find` directly
 /// rather than re-inserting a copy, so a `Transaction` handle always
 /// reflects the map's current view of it.
+#derive(Eq, @debug.Debug)
 pub struct Transaction {
   /// The stable *logical* id: what `BindingHandle`, effects, `TimerId` and
   /// `TransactionMap::find` use. It is the id of the first request.
@@ -34,17 +36,17 @@ pub struct Transaction {
   destination : @protocol.TransportAddress
   mut request : Bytes
   mut state : TransactionState
-  mut generation : Int
-  mut retransmit_count : Int
+  mut generation : Int32
+  mut retransmit_count : Int32
   mut current_timer : TimerId?
   policy : RetransmissionPolicy
   credential : CredentialConfig
-  challenge_retry_limit : Int
-  mut challenge_retries : Int
+  challenge_retry_limit : Int32
+  mut challenge_retries : Int32
   /// 438 retries allowed and used; separate from the 401 budget above
   /// (RFC 8489 §9.2.5 requires 438 to be retried).
-  priv mut stale_nonce_retry_limit : Int
-  priv mut stale_nonce_retries : Int
+  priv mut stale_nonce_retry_limit : Int32
+  priv mut stale_nonce_retries : Int32
   priv mut transport_reliability : TransportReliability
   /// Whether the current attempt has discarded a response for failing its
   /// integrity check (unreliable transports; RFC 8489 §9.1.4, §9.2.5).
@@ -60,7 +62,7 @@ pub struct Transaction {
   /// The 24-bit STUN Security Features of the NONCE cookie the current key
   /// was answered under (`None`: no cookie). An unprotected challenge must
   /// keep it, so a forged one cannot drop a feature (RFC 8489 §16.1.3).
-  priv mut security_features : UInt?
+  priv mut security_features : UInt32?
   /// The `REALM` a long-term-credential challenge established, if any.
   /// `None` until the first challenge is answered; once set, it doubles as
   /// "a shared key now exists" — see
@@ -73,7 +75,7 @@ pub struct Transaction {
   /// MESSAGE-INTEGRITY; `Some` means the algorithm-selected key and
   /// MESSAGE-INTEGRITY-SHA256 only, in both directions.
   mut password_algorithm : @protocol.PasswordAlgorithm?
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 pub fn Transaction::new(
@@ -83,7 +85,7 @@ pub fn Transaction::new(
   request : Bytes,
   policy : RetransmissionPolicy,
   credential : CredentialConfig,
-  challenge_retry_limit : Int,
+  challenge_retry_limit : Int32,
 ) -> Transaction {
   Transaction::{
     transaction_id,
@@ -184,12 +186,12 @@ pub fn Transaction::state(self : Transaction) -> TransactionState {
 }
 
 ///|
-pub fn Transaction::generation(self : Transaction) -> Int {
+pub fn Transaction::generation(self : Transaction) -> Int32 {
   self.generation
 }
 
 ///|
-pub fn Transaction::retransmit_count(self : Transaction) -> Int {
+pub fn Transaction::retransmit_count(self : Transaction) -> Int32 {
   self.retransmit_count
 }
 
@@ -209,14 +211,15 @@ pub struct TransactionMap {
 
 ///|
 pub fn TransactionMap::new() -> TransactionMap {
-  TransactionMap::{ entries: [] }
+  TransactionMap::{ entries: [], }
 }
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum InsertOutcome {
   Inserted
   DuplicateRejected
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Inserting a transaction that shares any id — logical, wire, spare or
@@ -289,6 +292,6 @@ pub fn TransactionMap::remove(
 }
 
 ///|
-pub fn TransactionMap::length(self : TransactionMap) -> Int {
+pub fn TransactionMap::length(self : TransactionMap) -> Int32 {
   self.entries.length()
 }

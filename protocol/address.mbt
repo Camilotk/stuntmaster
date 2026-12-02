@@ -1,31 +1,37 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub struct Ipv4Address {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub struct Ipv6Address {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub struct Port {
-  value : UInt
-} derive(Eq, @debug.Debug)
+  value : UInt32
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum IpAddress {
   Ipv4(Ipv4Address)
   Ipv6(Ipv6Address)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub struct TransportAddress {
   ip : IpAddress
   port : Port
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum AddressError {
   InvalidIpv4Length
   InvalidIpv6Length
@@ -33,7 +39,7 @@ pub(all) enum AddressError {
   InvalidMappedAddressLength
   InvalidAddressFamily
   UnexpectedAddressAttribute
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 pub fn Ipv4Address::from_bytes(
@@ -68,7 +74,7 @@ pub fn Ipv6Address::bytes(self : Ipv6Address) -> Bytes {
 }
 
 ///|
-pub fn Port::new(value : UInt) -> Result[Port, AddressError] {
+pub fn Port::new(value : UInt32) -> Result[Port, AddressError] {
   if value <= 0xFFFFU {
     Ok(Port::{ value, })
   } else {
@@ -77,13 +83,13 @@ pub fn Port::new(value : UInt) -> Result[Port, AddressError] {
 }
 
 ///|
-pub fn Port::value(self : Port) -> UInt {
+pub fn Port::value(self : Port) -> UInt32 {
   self.value
 }
 
 ///|
 pub fn TransportAddress::new(ip : IpAddress, port : Port) -> TransportAddress {
-  TransportAddress::{ ip, port }
+  TransportAddress::{ ip, port, }
 }
 
 ///|
@@ -104,7 +110,7 @@ pub fn decode_mapped_address(
     return Err(InvalidMappedAddressLength)
   }
   let port = match read_u16(value, 2) {
-    Ok(number) => Port::{ value: number }
+    Ok(number) => Port::{ value: number, }
     Err(_) => return Err(InvalidMappedAddressLength)
   }
   let ip = match value[1] {
@@ -112,17 +118,17 @@ pub fn decode_mapped_address(
       if value.length() != 8 {
         return Err(InvalidMappedAddressLength)
       }
-      Ipv4(Ipv4Address::{ bytes: value[4:8].to_owned() })
+      Ipv4(Ipv4Address::{ bytes: value[4:8].to_owned(), })
     }
     b'\x02' => {
       if value.length() != 20 {
         return Err(InvalidMappedAddressLength)
       }
-      Ipv6(Ipv6Address::{ bytes: value[4:20].to_owned() })
+      Ipv6(Ipv6Address::{ bytes: value[4:20].to_owned(), })
     }
     _ => return Err(InvalidAddressFamily)
   }
-  Ok(TransportAddress::{ ip, port })
+  Ok(TransportAddress::{ ip, port, })
 }
 
 ///|
@@ -215,7 +221,7 @@ pub fn encode_alternate_server(
     Ok(bytes) => bytes
     Err(error) => return Err(error)
   }
-  Ok(AttributeFrame::{ attribute_type: 0x8023U, value: value[:] })
+  Ok(AttributeFrame::{ attribute_type: 0x8023U, value: value[:], })
 }
 
 ///|
@@ -265,7 +271,7 @@ pub fn decode_xor_mapped_address(
         Ok(_) => ()
         Err(_) => return Err(InvalidMappedAddressLength)
       }
-      Ipv4(Ipv4Address::{ bytes: Bytes::from_array(ip_bytes) })
+      Ipv4(Ipv4Address::{ bytes: Bytes::from_array(ip_bytes), })
     }
     b'\x02' => {
       if value.length() != 20 {
@@ -281,7 +287,7 @@ pub fn decode_xor_mapped_address(
   }
   Ok(TransportAddress::{
     ip,
-    port: Port::{ value: encoded_port ^ (magic_cookie >> 16) },
+    port: Port::{ value: encoded_port ^ (magic_cookie >> 16), },
   })
 }
 

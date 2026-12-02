@@ -1,5 +1,5 @@
 ///|
-fn security_frame(attribute_type : UInt) -> @protocol.AttributeFrame {
+fn security_frame(attribute_type : UInt32) -> @protocol.AttributeFrame {
   @protocol.AttributeFrame::new(attribute_type, b""[:]).unwrap()
 }
 

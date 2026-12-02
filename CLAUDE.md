@@ -12,7 +12,7 @@ stuntmaster is a production-grade RFC 8489 STUN stack for MoonBit, proven agains
 - `utils/crypto/crc-32` — vendored IEEE CRC-32 used by FINGERPRINT, to avoid a third-party supply-chain dependency.
 - `cmd/main` — reserved for a future CLI entry point; currently empty.
 
-Toolchain audited 2026-08-20 with Moon `0.1.20260819`, MoonC `0.10.9+6e6c44045`, MoonRun `0.1.20260819`. Ensure `~/.moon/bin` is on `PATH` before invoking `moon` (`moon ide` specifically fails without it).
+Toolchain audited 2026-12-02 with Moon `0.1.20261126`, MoonC `1.0.0-rc1+3c0520448`, MoonRun `0.1.20261126` (install that exact build with `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s 1.0.0-rc1+3c0520448`; CI pins the same string). cli.moonbitlang.com drops old builds, so the previous pin, MoonC `0.10.9+6e6c44045`, can no longer be downloaded. Ensure `~/.moon/bin` is on `PATH` before invoking `moon` (`moon ide` specifically fails without it).
 
 ## Commands
 
@@ -49,13 +49,17 @@ moon publish --dry-run                    # always run before `moon publish`
 - Every struct field is private by convention even without explicit visibility modifiers — packages expose accessor functions (e.g. `Header::stun_method(self)`) rather than public fields, and this holds across every wire type in `protocol`. `engine` follows the same pattern for `Transaction`/`TransactionMap`.
 - Deprecated code lives in a package's `deprecated.mbt`.
 - Every package has its own `moon.pkg` declaring its imports; blackbox tests (`*_test.mbt`) implicitly get access to their own package's public API under its `@<package>` alias (e.g. `protocol`'s own tests use `@protocol.X`) — cross-package references always need the `@alias.` prefix, but same-package files can use unqualified names.
-- Prefer `assert_eq` or `assert_true(pattern is Pattern(...))` for stable results; for structured debugging output use `derive(Debug)` + `debug_inspect` rather than `derive(Show)`.
+- Prefer `assert_eq` or `assert_true(pattern is Pattern(...))` for stable results; for structured debugging output use `#derive(Debug)` + `debug_inspect` rather than `#derive(Show)`.
 - MoonBit type aliases use `pub type Alias = Type` (the old `typealias Type as Alias` syntax is deprecated).
 
 ### MoonBit toolchain gotchas (this pinned version)
 
 Surfaced empirically while building `engine`; not written down anywhere else, so re-discovering them costs a `moon check` round-trip each time:
 
+- `derive(...)` after a type declaration is deprecated — write `#derive(...)` on the line before it (`moon fmt` rewrites it).
+- An optional parameter with a default is spelled `label~ : T = default`; `label? : T = default` is deprecated (`moon fmt` rewrites it). `label? : T` with no default still means an `Option`-typed parameter.
+- `StringBuilder::new()` is deprecated — use `StringBuilder()`.
+- Importing a core package you never reference (e.g. `moonbitlang/core/array` just for `Array` methods) is an `unused_package` warning; builtin methods need no import.
 - `not(x)` is deprecated — use `!x`.
 - `@ref.Ref::new(x)` is deprecated — construct with `@ref.Ref::Ref(x)`.
 - `Option::is_empty()` is deprecated for a `None`/`Some` check — use `x is None` / `x is Some(_)`.
@@ -109,7 +113,7 @@ Implicit design invariants worth preserving when extending `engine` (none of the
 
 ### Dependencies
 
-Only pinned `moonbitlang/*` modules are allowed (enforced by `.githooks/pre-commit`). Cryptography is kept behind one narrow internal adapter: `moonbitlang/x@0.5.1` supplies SHA-1/SHA-256/MD5/HMAC to `protocol` only (`crypto_backend.mbt`); CRC-32 is vendored rather than pulled in as a dependency. `moonbitlang/async@0.21.0` (native UDP/TCP/TLS/timers) is confined to `cmd/main`, which also hosts the secure `TransactionId` source; it must never leak into `protocol`, `engine` or `server` — only into a future transport package.
+Only pinned `moonbitlang/*` modules are allowed (enforced by `.githooks/pre-commit`). Cryptography is kept behind one narrow internal adapter: `moonbitlang/x@0.5.1` supplies SHA-1/SHA-256/MD5/HMAC to `protocol` only (`crypto_backend.mbt`); CRC-32 is vendored rather than pulled in as a dependency. `moonbitlang/async@0.22.11` (native UDP/TCP/TLS/timers) is confined to `cmd/main`, which also hosts the secure `TransactionId` source; it must never leak into `protocol`, `engine` or `server` — only into a future transport package.
 
 ## Testing conventions
 

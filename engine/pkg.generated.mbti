@@ -9,9 +9,9 @@ import {
 // Values
 pub fn correlate(TransactionMap, @protocol.Message) -> Result[Transaction, CorrelationError]
 
-pub let default_max_challenge_retries : Int
+pub let default_max_challenge_retries : Int32
 
-pub let default_max_stale_nonce_retries : Int
+pub let default_max_stale_nonce_retries : Int32
 
 pub let default_retransmission_policy : RetransmissionPolicy
 
@@ -25,7 +25,7 @@ pub fn send_binding_indication(() -> @protocol.TransactionId, @protocol.Transpor
 
 pub fn send_indication(() -> @protocol.TransactionId, @protocol.TransportAddress, @protocol.Method, ArrayView[@protocol.AttributeFrame]) -> Result[Array[Effect], @protocol.EncodeError]
 
-pub fn sequential_transaction_id_source(UInt) -> () -> @protocol.TransactionId
+pub fn sequential_transaction_id_source(UInt32) -> () -> @protocol.TransactionId
 
 pub fn start_authenticated_binding(Engine, () -> @protocol.TransactionId, @protocol.TransportAddress, RetransmissionPolicy, CredentialConfig, reliability? : TransportReliability) -> Result[(TransactionHandle, Array[Effect]), AuthenticatedBindingError]
 
@@ -38,76 +38,86 @@ pub fn start_transmission(Transaction) -> Array[Effect]
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub struct AlternateServer {
   address : @protocol.TransportAddress
   domain : @protocol.AlternateDomain?
-} derive(Eq, @debug.Debug)
+}
 pub fn AlternateServer::address(Self) -> @protocol.TransportAddress
 pub fn AlternateServer::domain(Self) -> @protocol.AlternateDomain?
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AlternateServerError {
   NotTryAlternate
   MissingAlternateServer
   AlternateServerDecodeFailed(@protocol.AddressError)
   AlternateDomainDecodeFailed(@protocol.AttributeValueError)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AuthenticatedBindingError {
   EncodeFailed(@protocol.EncodeError)
   AuthenticationSetupFailed(@protocol.AuthenticationError)
   DuplicateTransactionId
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CorrelationError {
   UnknownTransaction
   UnexpectedMessageClass
   MethodMismatch
   TransactionNotPending
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum CredentialConfig {
   NoCredential
   ShortTerm(Bytes)
   ShortTermWithUsername(String, Bytes)
   LongTerm(String, String)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Effect {
   SendDatagram(Bytes, @protocol.TransportAddress)
-  ScheduleTimer(TimerId, Int)
+  ScheduleTimer(TimerId, Int32)
   CancelTimer(TimerId)
   EmitSuccess(@protocol.TransactionId, @protocol.Message)
   EmitProtocolError(@protocol.TransactionId, ProtocolErrorReason)
   EmitTimeout(@protocol.TransactionId)
   EmitIndication(@protocol.Message)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct Engine {
   transactions : TransactionMap
   // private fields
 }
 pub fn Engine::handle(Self, Event) -> Array[Effect]
-pub fn Engine::new(additional_known_attributes? : ArrayView[UInt]) -> Self
+pub fn Engine::new(additional_known_attributes? : ArrayView[UInt32]) -> Self
 pub fn Engine::transactions(Self) -> TransactionMap
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Event {
   MessageReceived(Bytes)
   SendRequested(OutboundRequest)
   TimerFired(TimerId)
   TransportFailed(@protocol.TransactionId)
   TransactionCancelled(@protocol.TransactionId)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum InsertOutcome {
   Inserted
   DuplicateRejected
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MappedAddressError {
   MissingMappedAddress
   AddressDecodeFailed(@protocol.AddressError)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct OutboundRequest {
   transaction_id : @protocol.TransactionId
   stun_method : @protocol.Method
@@ -115,86 +125,93 @@ pub struct OutboundRequest {
   message : Bytes
   policy : RetransmissionPolicy
   credential : CredentialConfig
-  challenge_retry_limit : Int
+  challenge_retry_limit : Int32
   // private fields
-} derive(Eq, @debug.Debug)
-pub fn OutboundRequest::new(@protocol.TransactionId, @protocol.Method, @protocol.TransportAddress, Bytes, RetransmissionPolicy, CredentialConfig, Int) -> Self
+}
+pub fn OutboundRequest::new(@protocol.TransactionId, @protocol.Method, @protocol.TransportAddress, Bytes, RetransmissionPolicy, CredentialConfig, Int32) -> Self
 pub fn OutboundRequest::with_fingerprint(Self, Bool) -> Self
 pub fn OutboundRequest::with_request_attributes(Self, ArrayView[@protocol.AttributeFrame]) -> Self
 pub fn OutboundRequest::with_retry_transaction_ids(Self, ArrayView[@protocol.TransactionId]) -> Self
-pub fn OutboundRequest::with_stale_nonce_retry_limit(Self, Int) -> Self
+pub fn OutboundRequest::with_stale_nonce_retry_limit(Self, Int32) -> Self
 pub fn OutboundRequest::with_transport_reliability(Self, TransportReliability) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ProtocolErrorReason {
   ServerError(@protocol.ErrorCode)
   MalformedResponse
   TransportFailure
   AuthenticationFailed
-  UnknownComprehensionRequired(Array[UInt])
+  UnknownComprehensionRequired(Array[UInt32])
   TryAlternate(AlternateServer)
   IntegrityViolation
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct RetransmissionPolicy {
-  initial_interval_ms : Int
-  max_retransmits : Int
-  final_timeout_ms : Int
-} derive(Eq, @debug.Debug)
-pub fn RetransmissionPolicy::new(Int, Int, Int) -> Self
+  initial_interval_ms : Int32
+  max_retransmits : Int32
+  final_timeout_ms : Int32
+}
+pub fn RetransmissionPolicy::new(Int32, Int32, Int32) -> Self
 
+#derive(Eq, @debug.Debug)
 pub(all) enum StartBindingError {
   EncodeFailed(@protocol.EncodeError)
   DuplicateTransactionId
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum StartTransactionError {
   EncodeFailed(@protocol.EncodeError)
   AuthenticationSetupFailed(@protocol.AuthenticationError)
-  ReservedAttribute(UInt)
+  ReservedAttribute(UInt32)
   DuplicateTransactionId
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct TimerId {
   transaction_id : @protocol.TransactionId
-  generation : Int
-} derive(Eq, @debug.Debug)
-pub fn TimerId::generation(Self) -> Int
-pub fn TimerId::new(@protocol.TransactionId, Int) -> Self
+  generation : Int32
+}
+pub fn TimerId::generation(Self) -> Int32
+pub fn TimerId::new(@protocol.TransactionId, Int32) -> Self
 pub fn TimerId::transaction_id(Self) -> @protocol.TransactionId
 
+#derive(Eq, @debug.Debug)
 pub struct Transaction {
   transaction_id : @protocol.TransactionId
   stun_method : @protocol.Method
   destination : @protocol.TransportAddress
   mut request : Bytes
   mut state : TransactionState
-  mut generation : Int
-  mut retransmit_count : Int
+  mut generation : Int32
+  mut retransmit_count : Int32
   mut current_timer : TimerId?
   policy : RetransmissionPolicy
   credential : CredentialConfig
-  challenge_retry_limit : Int
-  mut challenge_retries : Int
+  challenge_retry_limit : Int32
+  mut challenge_retries : Int32
   mut realm : @protocol.WireText?
   mut password_algorithm : @protocol.PasswordAlgorithm?
   // private fields
-} derive(Eq, @debug.Debug)
+}
 pub fn Transaction::cancel_current_timer(Self) -> Array[Effect]
 pub fn Transaction::destination(Self) -> @protocol.TransportAddress
-pub fn Transaction::generation(Self) -> Int
+pub fn Transaction::generation(Self) -> Int32
 pub fn Transaction::is_current_generation(Self, TimerId) -> Bool
-pub fn Transaction::new(@protocol.TransactionId, @protocol.Method, @protocol.TransportAddress, Bytes, RetransmissionPolicy, CredentialConfig, Int) -> Self
-pub fn Transaction::retransmit_count(Self) -> Int
-pub fn Transaction::schedule_timer(Self, Int) -> Effect
+pub fn Transaction::new(@protocol.TransactionId, @protocol.Method, @protocol.TransportAddress, Bytes, RetransmissionPolicy, CredentialConfig, Int32) -> Self
+pub fn Transaction::retransmit_count(Self) -> Int32
+pub fn Transaction::schedule_timer(Self, Int32) -> Effect
 pub fn Transaction::state(Self) -> TransactionState
 pub fn Transaction::stun_method(Self) -> @protocol.Method
 pub fn Transaction::transaction_id(Self) -> @protocol.TransactionId
 pub fn Transaction::wire_transaction_id(Self) -> @protocol.TransactionId
 
 #alias(BindingHandle)
+#derive(Eq, @debug.Debug)
 pub struct TransactionHandle {
   transaction_id : @protocol.TransactionId
-} derive(Eq, @debug.Debug)
+}
 pub fn TransactionHandle::transaction_id(Self) -> @protocol.TransactionId
 
 pub struct TransactionMap {
@@ -202,24 +219,26 @@ pub struct TransactionMap {
 }
 pub fn TransactionMap::find(Self, @protocol.TransactionId) -> Transaction?
 pub fn TransactionMap::insert(Self, Transaction) -> InsertOutcome
-pub fn TransactionMap::length(Self) -> Int
+pub fn TransactionMap::length(Self) -> Int32
 pub fn TransactionMap::new() -> Self
 pub fn TransactionMap::remove(Self, @protocol.TransactionId) -> Unit
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TransactionState {
   Pending
   Completed
   Failed
   Cancelled
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TransportReliability {
   Unreliable
   Reliable
-} derive(Eq, @debug.Debug)
+}
 
 // Type aliases
-pub type Duration = Int
+pub type Duration = Int32
 
 pub type TransactionIdSource = () -> @protocol.TransactionId
 

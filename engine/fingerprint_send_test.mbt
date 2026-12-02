@@ -1,5 +1,5 @@
 ///|
-fn last_attribute_type(bytes : Bytes) -> UInt {
+fn last_attribute_type(bytes : Bytes) -> UInt32 {
   let attributes = @protocol.decode_message(bytes[:]).unwrap().attributes()
   attributes[attributes.length() - 1].attribute_type()
 }

@@ -1,11 +1,6 @@
 import {
-  "moonbitlang/core/array",
-  "moonbitlang/core/byte",
-  "moonbitlang/core/bytes",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/int",
-  "moonbitlang/core/uint",
   "moonbitlang/x/crypto",
   "Camilotk/stuntmaster/utils/crypto/crc-32" @crc32,
 }

@@ -5,7 +5,7 @@ let allocate_method : @protocol.Method = @protocol.Unknown(0x003U)
 ///|
 /// REQUESTED-TRANSPORT-like payload (0x0019, UDP): an attribute the usage
 /// declares.
-let requested_transport : UInt = 0x0019U
+let requested_transport : UInt32 = 0x0019U
 
 ///|
 fn transport_attribute() -> @protocol.AttributeFrame {
@@ -18,7 +18,7 @@ fn turn_like_engine() -> @engine.Engine {
 }
 
 ///|
-fn attribute_types(bytes : Bytes) -> Array[UInt] {
+fn attribute_types(bytes : Bytes) -> Array[UInt32] {
   @protocol.decode_message(bytes[:])
   .unwrap()
   .attributes()

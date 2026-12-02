@@ -74,7 +74,7 @@ pub fn AdmittedRequest::respond_success(
 /// or an over-long reason, cannot be encoded and nothing is sent.
 pub fn AdmittedRequest::respond_error(
   self : AdmittedRequest,
-  code : UInt,
+  code : UInt32,
   attributes : ArrayView[@protocol.AttributeFrame],
   config : ServerConfig,
   reason? : @protocol.WireText,
@@ -102,7 +102,7 @@ pub fn AdmittedRequest::respond_error(
 /// USERNAME/USERHASH, which responses must not carry (§9.1.3, §9.2.4).
 fn reserved_response_attribute(
   attributes : ArrayView[@protocol.AttributeFrame],
-) -> UInt? {
+) -> UInt32? {
   for attribute in attributes {
     let attribute_type = attribute.attribute_type()
     if attribute_type == @protocol.attribute_username ||
@@ -153,7 +153,7 @@ pub fn admit_request(datagram : BytesView, config : ServerConfig) -> Admission {
 /// this request — or the admitted request.
 fn admitted_or_unknown(
   request : @protocol.Message,
-  unknown : Array[UInt],
+  unknown : Array[UInt32],
   config : ServerConfig,
   signer : ResponseSigner,
   username : String?,
@@ -161,7 +161,7 @@ fn admitted_or_unknown(
   if unknown.length() > 0 {
     Answered(unknown_attributes_response(request, unknown, config, signer))
   } else {
-    Admitted(AdmittedRequest::{ request, username, signer })
+    Admitted(AdmittedRequest::{ request, username, signer, })
   }
 }
 
@@ -171,7 +171,7 @@ fn admitted_or_unknown(
 /// dropped as `UnsupportedMethod` before any authentication challenge is
 /// issued for it.
 fn ServerConfig::binding_only(self : ServerConfig) -> ServerConfig {
-  ServerConfig::{ ..self, methods: [@protocol.Binding] }
+  ServerConfig::{ ..self, methods: [@protocol.Binding], }
 }
 
 ///|

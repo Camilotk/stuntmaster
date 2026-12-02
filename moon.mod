@@ -16,5 +16,5 @@ description = "Production-grade RFC 8489 STUN for MoonBit — RFC 5769 proven"
 
 import {
   "moonbitlang/x@0.5.1",
-  "moonbitlang/async@0.21.0",
+  "moonbitlang/async@0.22.11",
 }

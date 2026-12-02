@@ -7,7 +7,7 @@ fn schedule_timer_id(effect : @engine.Effect) -> @engine.TimerId raise {
 }
 
 ///|
-fn schedule_interval(effect : @engine.Effect) -> Int raise {
+fn schedule_interval(effect : @engine.Effect) -> Int32 raise {
   match effect {
     @engine.ScheduleTimer(_, interval) => interval
     _ => fail("expected a ScheduleTimer effect")

@@ -1,6 +1,7 @@
 ///|
 /// What a server should do with one inbound datagram, decided before any
 /// method-specific processing (RFC 8489 §6.3, §6.3.1, §6.3.2).
+#derive(Eq, @debug.Debug)
 pub(all) enum Inbound {
   /// A request for a supported method with no unknown
   /// comprehension-required attributes; carries the message's processing
@@ -12,12 +13,13 @@ pub(all) enum Inbound {
   /// A request carrying comprehension-required attributes the server does
   /// not understand: answer 420 with these types in UNKNOWN-ATTRIBUTES
   /// (§6.3.1), in first-occurrence order.
-  RejectUnknownAttributes(@protocol.Message, Array[UInt])
+  RejectUnknownAttributes(@protocol.Message, Array[UInt32])
   /// Silently discard: nothing is sent back.
   Ignore(IgnoreReason)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum IgnoreReason {
   /// Not a well-formed STUN message (§6.3).
   Undecodable(@protocol.DecodeError)
@@ -30,7 +32,7 @@ pub(all) enum IgnoreReason {
   BadFingerprint
   /// An indication with unknown comprehension-required attributes
   /// (§6.3.2: discarded and processing ceases).
-  UnknownAttributesInIndication(Array[UInt])
+  UnknownAttributesInIndication(Array[UInt32])
   /// A valid indication: indications are never answered (§6.3.2).
   IndicationReceived
   /// No response, not even a 500, could be encoded.
@@ -41,8 +43,8 @@ pub(all) enum IgnoreReason {
   /// A usage handler passed an attribute the server adds itself (USERNAME,
   /// USERHASH, MESSAGE-INTEGRITY(-SHA256), FINGERPRINT) to
   /// `AdmittedRequest::respond_success`/`respond_error`; nothing is sent.
-  ReservedResponseAttribute(UInt)
-} derive(Eq, @debug.Debug)
+  ReservedResponseAttribute(UInt32)
+}
 
 ///|
 /// Methods this server processes. Only Binding is defined by RFC 8489.
@@ -63,7 +65,7 @@ pub let supported_methods : ReadOnlyArray[@protocol.Method] = ReadOnlyArray::fro
 /// integrity attribute, other than the §9 exceptions, are already gone.
 pub fn classify_inbound(
   datagram : BytesView,
-  config? : ServerConfig = ServerConfig::new(),
+  config~ : ServerConfig = ServerConfig::new(),
 ) -> Inbound {
   let message = match @protocol.decode_message(datagram) {
     // RFC 8489 §9: attributes after the integrity attribute are ignored,

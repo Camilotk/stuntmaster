@@ -1,7 +1,7 @@
 ///|
 fn hex(bytes : Bytes) -> String {
   let digits = "0123456789abcdef"
-  let builder = StringBuilder::new()
+  let builder = StringBuilder()
   for byte in bytes {
     let value = byte.to_int()
     builder.write_char(digits[value >> 4].unsafe_to_char())
@@ -11,7 +11,7 @@ fn hex(bytes : Bytes) -> String {
 }
 
 ///|
-fn repeat_byte(byte : Byte, count : Int) -> Bytes {
+fn repeat_byte(byte : Byte, count : Int32) -> Bytes {
   Bytes::from_array(FixedArray::make(count, byte))
 }
 
@@ -134,7 +134,7 @@ test "SHA-256 provider known answers (FIPS 180-4)" {
 }
 
 ///|
-fn ascending_key(count : Int) -> Bytes {
+fn ascending_key(count : Int32) -> Bytes {
   let output = FixedArray::make(count, b'\x00')
   for i in 0..<count {
     output[i] = (i + 1).to_byte()

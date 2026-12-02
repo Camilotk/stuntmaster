@@ -15,7 +15,7 @@ pub type TransactionIdSource = () -> @protocol.TransactionId
 /// (the leading 8 bytes stay zero). Reproducible across a full flow driven
 /// by synthetic events, which is exactly what engine/binding-flow unit
 /// tests need — and exactly why it must never be used in production.
-pub fn sequential_transaction_id_source(seed : UInt) -> TransactionIdSource {
+pub fn sequential_transaction_id_source(seed : UInt32) -> TransactionIdSource {
   let counter = @ref.Ref::Ref(seed)
   fn() -> @protocol.TransactionId {
     counter.val = counter.val + 1U

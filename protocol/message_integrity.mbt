@@ -1,12 +1,14 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub struct MessageIntegrity {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub struct MessageIntegritySha256 {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 priv enum IntegrityAlgorithm {
@@ -15,16 +17,18 @@ priv enum IntegrityAlgorithm {
 }
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum VerifiedIntegrityAlgorithm {
   LegacySha1
   Sha256
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub struct VerifiedMessageIntegrity {
   algorithm : VerifiedIntegrityAlgorithm
-  authenticated_attribute_count : Int
-} derive(Eq, @debug.Debug)
+  authenticated_attribute_count : Int32
+}
 
 ///|
 pub fn VerifiedMessageIntegrity::algorithm(
@@ -39,7 +43,7 @@ pub fn VerifiedMessageIntegrity::algorithm(
 /// Attributes at or after this boundary are not authenticated by the selected HMAC.
 pub fn VerifiedMessageIntegrity::authenticated_attribute_count(
   self : VerifiedMessageIntegrity,
-) -> Int {
+) -> Int32 {
   self.authenticated_attribute_count
 }
 
@@ -51,7 +55,7 @@ pub fn MessageIntegrity::from_bytes(
   if bytes.length() != 20 {
     Err(InvalidIntegrityLength)
   } else {
-    Ok(MessageIntegrity::{ bytes: bytes.to_owned() })
+    Ok(MessageIntegrity::{ bytes: bytes.to_owned(), })
   }
 }
 
@@ -72,7 +76,7 @@ pub fn decode_message_integrity(
 
 ///|
 pub fn encode_message_integrity(integrity : MessageIntegrity) -> AttributeFrame {
-  AttributeFrame::{ attribute_type: 0x0008U, value: integrity.bytes[:] }
+  AttributeFrame::{ attribute_type: 0x0008U, value: integrity.bytes[:], }
 }
 
 ///|
@@ -83,7 +87,7 @@ pub fn encode_message_integrity(integrity : MessageIntegrity) -> AttributeFrame 
 /// is the leading bytes of the full HMAC.
 fn IntegrityAlgorithm::accepts_value_length(
   self : IntegrityAlgorithm,
-  length : Int,
+  length : Int32,
 ) -> Bool {
   match self {
     HmacSha1 => length == 20
@@ -102,7 +106,7 @@ pub fn MessageIntegritySha256::from_bytes(
   if !HmacSha256.accepts_value_length(bytes.length()) {
     Err(InvalidSha256IntegrityLength)
   } else {
-    Ok(MessageIntegritySha256::{ bytes: bytes.to_owned() })
+    Ok(MessageIntegritySha256::{ bytes: bytes.to_owned(), })
   }
 }
 
@@ -127,11 +131,11 @@ pub fn decode_message_integrity_sha256(
 pub fn encode_message_integrity_sha256(
   integrity : MessageIntegritySha256,
 ) -> AttributeFrame {
-  AttributeFrame::{ attribute_type: 0x001CU, value: integrity.bytes[:] }
+  AttributeFrame::{ attribute_type: 0x001CU, value: integrity.bytes[:], }
 }
 
 ///|
-fn IntegrityAlgorithm::attribute_type(self : IntegrityAlgorithm) -> UInt {
+fn IntegrityAlgorithm::attribute_type(self : IntegrityAlgorithm) -> UInt32 {
   match self {
     HmacSha1 => 0x0008U
     HmacSha256 => 0x001CU
@@ -139,7 +143,7 @@ fn IntegrityAlgorithm::attribute_type(self : IntegrityAlgorithm) -> UInt {
 }
 
 ///|
-fn IntegrityAlgorithm::digest_length(self : IntegrityAlgorithm) -> Int {
+fn IntegrityAlgorithm::digest_length(self : IntegrityAlgorithm) -> Int32 {
   match self {
     HmacSha1 => 20
     HmacSha256 => 32
@@ -171,7 +175,7 @@ fn IntegrityAlgorithm::length_error(
 ///|
 fn authentication_body_end(
   input : BytesView,
-) -> Result[Int, AuthenticationError] {
+) -> Result[Int32, AuthenticationError] {
   let header = match decode_header(input) {
     Ok(value) => value
     Err(error) => return Err(InvalidAuthenticationMessage(error))
@@ -259,7 +263,7 @@ fn append_integrity_with_key(
 /// bytes unless the STUN Usage explicitly specifies that truncation is
 /// allowed", and never shorter than 16. The caller's minimum is clamped to
 /// 16..32 and rounded up to a multiple of 4.
-fn effective_minimum_sha256_length(requested : Int) -> Int {
+fn effective_minimum_sha256_length(requested : Int32) -> Int32 {
   let clamped = if requested < 16 {
     16
   } else if requested > 32 {
@@ -275,8 +279,8 @@ fn verify_integrity_with_key(
   input : BytesView,
   key : BytesView,
   algorithm : IntegrityAlgorithm,
-  minimum_sha256_length : Int,
-) -> Result[Int, AuthenticationError] {
+  minimum_sha256_length : Int32,
+) -> Result[Int32, AuthenticationError] {
   let body_end = match authentication_body_end(input) {
     Ok(value) => value
     Err(error) => return Err(error)
@@ -412,7 +416,7 @@ pub fn ShortTermCredential::append_message_integrity_sha256(
 pub fn ShortTermCredential::verify_message_integrity_sha256(
   self : ShortTermCredential,
   input : BytesView,
-  minimum_sha256_length? : Int = 32,
+  minimum_sha256_length~ : Int32 = 32,
 ) -> Result[Unit, AuthenticationError] {
   match
     verify_integrity_with_key(
@@ -444,7 +448,7 @@ pub fn LongTermCredentialKey::append_message_integrity_sha256(
 pub fn LongTermCredentialKey::verify_message_integrity_sha256(
   self : LongTermCredentialKey,
   input : BytesView,
-  minimum_sha256_length? : Int = 32,
+  minimum_sha256_length~ : Int32 = 32,
 ) -> Result[Unit, AuthenticationError] {
   match
     verify_integrity_with_key(
@@ -462,7 +466,7 @@ pub fn LongTermCredentialKey::verify_message_integrity_sha256(
 fn verify_preferred_integrity_with_key(
   input : BytesView,
   key : BytesView,
-  minimum_sha256_length : Int,
+  minimum_sha256_length : Int32,
 ) -> Result[VerifiedMessageIntegrity, AuthenticationError] {
   let body_end = match authentication_body_end(input) {
     Ok(value) => value
@@ -513,7 +517,7 @@ fn verify_preferred_integrity_with_key(
 pub fn ShortTermCredential::verify_preferred_message_integrity(
   self : ShortTermCredential,
   input : BytesView,
-  minimum_sha256_length? : Int = 32,
+  minimum_sha256_length~ : Int32 = 32,
 ) -> Result[VerifiedMessageIntegrity, AuthenticationError] {
   verify_preferred_integrity_with_key(input, self.key[:], minimum_sha256_length)
 }
@@ -528,7 +532,7 @@ pub fn ShortTermCredential::verify_preferred_message_integrity(
 pub fn LongTermCredentialKey::verify_preferred_message_integrity(
   self : LongTermCredentialKey,
   input : BytesView,
-  minimum_sha256_length? : Int = 32,
+  minimum_sha256_length~ : Int32 = 32,
 ) -> Result[VerifiedMessageIntegrity, AuthenticationError] {
   verify_preferred_integrity_with_key(
     input,

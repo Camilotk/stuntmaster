@@ -2,6 +2,7 @@
 /// Credential input for a Binding transaction, modeled as engine
 /// configuration passed per-transaction (not global state) so multiple
 /// concurrent transactions can use different credentials.
+#derive(Eq, @debug.Debug)
 pub(all) enum CredentialConfig {
   /// No authentication: the plain unauthenticated Binding flow.
   NoCredential
@@ -27,13 +28,13 @@ pub(all) enum CredentialConfig {
   /// constraint. Callers needing that normalization must apply it before
   /// constructing this variant.
   LongTerm(String, String)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// How many times a long-term-credential transaction will answer a
 /// `401`/`438` challenge with a retry before treating it as a hard
 /// authentication failure. Bounds the classic stale-nonce ping-pong.
-pub let default_max_challenge_retries : Int = 1
+pub let default_max_challenge_retries : Int32 = 1
 
 ///|
 /// How many `438 (Stale Nonce)` responses a long-term-credential
@@ -41,15 +42,16 @@ pub let default_max_challenge_retries : Int = 1
 /// retry" on 438, so this budget is separate from the 401 one: a 401 → retry
 /// → 438 sequence must be retried, not failed. Bounded so a server that
 /// keeps declaring every nonce stale cannot loop the client forever.
-pub let default_max_stale_nonce_retries : Int = 2
+pub let default_max_stale_nonce_retries : Int32 = 2
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum AuthenticatedBindingError {
   EncodeFailed(@protocol.EncodeError)
   AuthenticationSetupFailed(@protocol.AuthenticationError)
   /// See `StartBindingError::DuplicateTransactionId`.
   DuplicateTransactionId
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Starts a Binding transaction carrying `credential`. For `ShortTerm`,
@@ -73,7 +75,7 @@ pub fn start_authenticated_binding(
   destination : @protocol.TransportAddress,
   policy : RetransmissionPolicy,
   credential : CredentialConfig,
-  reliability? : TransportReliability = Unreliable,
+  reliability~ : TransportReliability = Unreliable,
 ) -> Result[(BindingHandle, Array[Effect]), AuthenticatedBindingError] {
   match
     start_transaction(
@@ -100,6 +102,7 @@ pub fn start_authenticated_binding(
 /// The outcome of checking a correlated response against its transaction's
 /// credential. Decided in exactly one place (`verify_response_integrity`) so
 /// that "was this response authenticated?" cannot drift between callers.
+#derive(Eq)
 priv enum ResponseIntegrity {
   /// Integrity was required and failed: drop the response.
   Rejected
@@ -108,7 +111,7 @@ priv enum ResponseIntegrity {
   Unauthenticated
   /// Integrity was required and verified.
   Authenticated
-} derive(Eq)
+}
 
 ///|
 /// Checks a correlated response against `transaction`'s credential.
@@ -464,7 +467,7 @@ fn maybe_retry_challenge(
 
 ///|
 /// The security-feature bits of `message`'s NONCE cookie, `None` without one.
-fn challenge_security_features(message : @protocol.Message) -> UInt? {
+fn challenge_security_features(message : @protocol.Message) -> UInt32? {
   match find_text_value(message, @protocol.attribute_nonce) {
     Some(nonce) =>
       match @protocol.parse_nonce_cookie(nonce) {
@@ -511,7 +514,7 @@ fn decode_utf8(bytes : Bytes) -> Result[String, Unit] {
 ///|
 fn find_text_value(
   message : @protocol.Message,
-  attribute_type : UInt,
+  attribute_type : UInt32,
 ) -> @protocol.WireText? {
   match message.find_attribute(attribute_type) {
     Some(attribute) =>

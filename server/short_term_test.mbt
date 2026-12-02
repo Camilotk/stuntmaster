@@ -64,7 +64,7 @@ fn short_term_outcome(request : Bytes) -> @protocol.Message raise {
 }
 
 ///|
-fn error_code_of(message : @protocol.Message) -> UInt {
+fn error_code_of(message : @protocol.Message) -> UInt32 {
   @protocol.decode_error_code(
     message.find_attribute(@protocol.attribute_error_code).unwrap(),
   )

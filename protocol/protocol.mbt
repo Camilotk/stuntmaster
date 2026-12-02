@@ -2,7 +2,7 @@
 pub struct ProtocolPackage {}
 
 ///|
-let _protocol_package : ProtocolPackage = ProtocolPackage::{  }
+let _protocol_package : ProtocolPackage = ProtocolPackage::{ }
 
 ///|
 pub let header_size = 20
@@ -11,30 +11,33 @@ pub let header_size = 20
 pub let transaction_id_size = 12
 
 ///|
-pub let magic_cookie : UInt = 0x2112A442U
+pub let magic_cookie : UInt32 = 0x2112A442U
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum MessageClass {
   Request
   Indication
   SuccessResponse
   ErrorResponse
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum Method {
   Binding
-  Unknown(UInt)
-} derive(Eq, @debug.Debug)
+  Unknown(UInt32)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum MessageTypeError {
   InvalidLeadingBits
   MethodOutOfRange
-} derive(Eq, @debug.Debug)
+}
 
 ///|
-fn method_number(stun_method : Method) -> UInt {
+fn method_number(stun_method : Method) -> UInt32 {
   match stun_method {
     Binding => 1U
     Unknown(number) => number
@@ -43,7 +46,7 @@ fn method_number(stun_method : Method) -> UInt {
 
 ///|
 /// The 12-bit method number (RFC 8489 §5, §18.2). `Binding` is `0x001`.
-pub fn Method::number(self : Method) -> UInt {
+pub fn Method::number(self : Method) -> UInt32 {
   method_number(self)
 }
 
@@ -52,7 +55,7 @@ pub fn Method::number(self : Method) -> UInt {
 /// `Method::from_number(1) == Binding` rather than `Unknown(1)`. Numbers
 /// above the 12-bit range are preserved and rejected later by the codec
 /// (`MethodOutOfRange`).
-pub fn Method::from_number(number : UInt) -> Method {
+pub fn Method::from_number(number : UInt32) -> Method {
   if number == 1U {
     Binding
   } else {
@@ -64,7 +67,7 @@ pub fn Method::from_number(number : UInt) -> Method {
 pub fn encode_message_type(
   stun_method : Method,
   message_class : MessageClass,
-) -> Result[UInt, MessageTypeError] {
+) -> Result[UInt32, MessageTypeError] {
   let number = method_number(stun_method)
   if number > 0x0FFFU {
     Err(MethodOutOfRange)
@@ -87,7 +90,7 @@ pub fn encode_message_type(
 
 ///|
 pub fn decode_message_type(
-  encoded : UInt,
+  encoded : UInt32,
 ) -> Result[(Method, MessageClass), MessageTypeError] {
   if (encoded & 0xC000U) != 0U {
     Err(InvalidLeadingBits)
@@ -108,14 +111,16 @@ pub fn decode_message_type(
 }
 
 ///|
+#derive(Eq, @debug.Debug)
 pub struct TransactionId {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum TransactionIdError {
   InvalidLength
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 pub fn TransactionId::from_bytes(

@@ -1,5 +1,6 @@
 ///|
 /// Why `identify_user` could not name the requesting user.
+#derive(Eq, @debug.Debug)
 pub(all) enum UserIdentificationError {
   /// Neither USERNAME nor USERHASH is present (RFC 8489 §9.2.4: answer 400).
   MissingUserIdentity
@@ -10,7 +11,7 @@ pub(all) enum UserIdentificationError {
   InvalidUserIdentity(AttributeValueError)
   /// The identity matches none of the candidate usernames.
   UnknownUser
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Names the user a request claims to be, from its USERNAME or USERHASH

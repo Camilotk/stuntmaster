@@ -1,11 +1,12 @@
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum SecurityAttributeOrderError {
   DuplicateMessageIntegrity
   DuplicateMessageIntegritySha256
   DuplicateFingerprint
   MessageIntegrityAfterSha256
   FingerprintNotFinal
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Validates integrity ordering, duplicate security attributes, and final FINGERPRINT position.
@@ -48,12 +49,12 @@ pub fn validate_security_attribute_order(
 ///|
 fn validate_appended_security_attribute(
   attributes : ArrayView[AttributeFrame],
-  attribute_type : UInt,
+  attribute_type : UInt32,
 ) -> Result[Unit, SecurityAttributeOrderError] {
   let appended : Array[AttributeFrame] = []
   for attribute in attributes {
     appended.push(attribute)
   }
-  appended.push(AttributeFrame::{ attribute_type, value: b""[:] })
+  appended.push(AttributeFrame::{ attribute_type, value: b""[:], })
   validate_security_attribute_order(appended[:])
 }

@@ -8,37 +8,37 @@ import {
 // Values
 pub fn append_fingerprint(BytesView) -> Result[Bytes, FingerprintError]
 
-pub let attribute_alternate_domain : UInt
+pub let attribute_alternate_domain : UInt32
 
-pub let attribute_alternate_server : UInt
+pub let attribute_alternate_server : UInt32
 
-pub let attribute_error_code : UInt
+pub let attribute_error_code : UInt32
 
-pub let attribute_fingerprint : UInt
+pub let attribute_fingerprint : UInt32
 
-pub let attribute_mapped_address : UInt
+pub let attribute_mapped_address : UInt32
 
-pub let attribute_message_integrity : UInt
+pub let attribute_message_integrity : UInt32
 
-pub let attribute_message_integrity_sha256 : UInt
+pub let attribute_message_integrity_sha256 : UInt32
 
-pub let attribute_nonce : UInt
+pub let attribute_nonce : UInt32
 
-pub let attribute_password_algorithm : UInt
+pub let attribute_password_algorithm : UInt32
 
-pub let attribute_password_algorithms : UInt
+pub let attribute_password_algorithms : UInt32
 
-pub let attribute_realm : UInt
+pub let attribute_realm : UInt32
 
-pub let attribute_software : UInt
+pub let attribute_software : UInt32
 
-pub let attribute_unknown_attributes : UInt
+pub let attribute_unknown_attributes : UInt32
 
-pub let attribute_userhash : UInt
+pub let attribute_userhash : UInt32
 
-pub let attribute_username : UInt
+pub let attribute_username : UInt32
 
-pub let attribute_xor_mapped_address : UInt
+pub let attribute_xor_mapped_address : UInt32
 
 pub fn build_binding_error_response(TransactionId, ErrorCode, ArrayView[AttributeFrame]) -> Result[Message, BindingBuildError]
 
@@ -70,7 +70,7 @@ pub fn decode_message_integrity(AttributeFrame) -> Result[MessageIntegrity, Auth
 
 pub fn decode_message_integrity_sha256(AttributeFrame) -> Result[MessageIntegritySha256, AuthenticationError]
 
-pub fn decode_message_type(UInt) -> Result[(Method, MessageClass), MessageTypeError]
+pub fn decode_message_type(UInt32) -> Result[(Method, MessageClass), MessageTypeError]
 
 pub fn decode_password_algorithm(AttributeFrame) -> Result[PasswordAlgorithm, AttributeValueError]
 
@@ -86,7 +86,7 @@ pub fn decode_xor_mapped_address(BytesView, TransactionId) -> Result[TransportAd
 
 pub fn decode_xor_mapped_address_attribute(AttributeFrame, TransactionId) -> Result[TransportAddress, AddressError]
 
-pub fn default_port(DiscoveryTransport) -> Int
+pub fn default_port(DiscoveryTransport) -> Int32
 
 pub fn encode_alternate_domain(AlternateDomain) -> AttributeFrame
 
@@ -108,7 +108,7 @@ pub fn encode_message_integrity(MessageIntegrity) -> AttributeFrame
 
 pub fn encode_message_integrity_sha256(MessageIntegritySha256) -> AttributeFrame
 
-pub fn encode_message_type(Method, MessageClass) -> Result[UInt, MessageTypeError]
+pub fn encode_message_type(Method, MessageClass) -> Result[UInt32, MessageTypeError]
 
 pub fn encode_password_algorithm(PasswordAlgorithm) -> Result[AttributeFrame, EncodeError]
 
@@ -124,35 +124,35 @@ pub fn encode_xor_mapped_address(TransportAddress, TransactionId) -> Result[Byte
 
 pub fn encode_xor_mapped_address_attribute(TransportAddress, TransactionId) -> Result[AttributeFrame, AddressError]
 
-pub let error_bad_request : UInt
+pub let error_bad_request : UInt32
 
-pub let error_server_error : UInt
+pub let error_server_error : UInt32
 
-pub let error_stale_nonce : UInt
+pub let error_stale_nonce : UInt32
 
-pub let error_try_alternate : UInt
+pub let error_try_alternate : UInt32
 
-pub let error_unauthenticated : UInt
+pub let error_unauthenticated : UInt32
 
-pub let error_unknown_attribute : UInt
+pub let error_unknown_attribute : UInt32
 
-pub let header_size : Int
+pub let header_size : Int32
 
 pub fn identify_user(Message, StringView, ArrayView[String]) -> Result[String, UserIdentificationError]
 
-pub fn is_comprehension_required(UInt) -> Bool
+pub fn is_comprehension_required(UInt32) -> Bool
 
-pub let magic_cookie : UInt
+pub let magic_cookie : UInt32
 
-pub let max_alternate_domain_length : Int
+pub let max_alternate_domain_length : Int32
 
 pub fn next_stream_message_length(BytesView) -> StreamFrame
 
-pub let nonce_cookie_length : Int
+pub let nonce_cookie_length : Int32
 
 pub let nonce_cookie_prefix : String
 
-pub fn order_srv_records(ArrayView[SrvRecord], (Int) -> Int) -> Array[SrvRecord]
+pub fn order_srv_records(ArrayView[SrvRecord], (Int32) -> Int32) -> Array[SrvRecord]
 
 pub fn parse_attribute_frame(BytesView) -> Result[AttributeFrame, DecodeError]
 
@@ -160,23 +160,23 @@ pub fn parse_attribute_frames(BytesView) -> Result[Array[AttributeFrame], Decode
 
 pub fn parse_nonce_cookie(WireText) -> SecurityFeatures?
 
-pub let password_algorithm_md5 : UInt
+pub let password_algorithm_md5 : UInt32
 
-pub let password_algorithm_sha256 : UInt
+pub let password_algorithm_sha256 : UInt32
 
 pub fn prepare_opaque_string(StringView) -> Result[String, PrecisError]
 
-pub let rfc3489_legacy_response_attribute_types : ReadOnlyArray[UInt]
+pub let rfc3489_legacy_response_attribute_types : ReadOnlyArray[UInt32]
 
-pub let rfc8489_attribute_types : ReadOnlyArray[UInt]
+pub let rfc8489_attribute_types : ReadOnlyArray[UInt32]
 
 pub fn srv_query_name(StringView, DiscoveryTransport) -> String
 
-pub fn standard_error_reason(UInt) -> String?
+pub fn standard_error_reason(UInt32) -> String?
 
-pub let transaction_id_size : Int
+pub let transaction_id_size : Int32
 
-pub let userhash_size : Int
+pub let userhash_size : Int32
 
 pub fn validate_security_attribute_order(ArrayView[AttributeFrame]) -> Result[Unit, SecurityAttributeOrderError]
 
@@ -185,6 +185,7 @@ pub fn verify_fingerprint(BytesView) -> Result[Unit, FingerprintError]
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum AddressError {
   InvalidIpv4Length
   InvalidIpv6Length
@@ -192,22 +193,25 @@ pub(all) enum AddressError {
   InvalidMappedAddressLength
   InvalidAddressFamily
   UnexpectedAddressAttribute
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct AlternateDomain {
   name : Bytes
-} derive(Eq, @debug.Debug)
+}
 pub fn AlternateDomain::name(Self) -> String
 pub fn AlternateDomain::new(StringView) -> Result[Self, AttributeValueError]
 
+#derive(Eq, @debug.Debug)
 pub struct AttributeFrame {
-  attribute_type : UInt
+  attribute_type : UInt32
   value : BytesView
-} derive(Eq, @debug.Debug)
-pub fn AttributeFrame::attribute_type(Self) -> UInt
-pub fn AttributeFrame::new(UInt, BytesView) -> Result[Self, EncodeError]
+}
+pub fn AttributeFrame::attribute_type(Self) -> UInt32
+pub fn AttributeFrame::new(UInt32, BytesView) -> Result[Self, EncodeError]
 pub fn AttributeFrame::value(Self) -> BytesView
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AttributeValueError {
   InvalidTextEncoding
   TextAttributeTooLong
@@ -221,8 +225,9 @@ pub(all) enum AttributeValueError {
   InvalidPasswordAlgorithmLength
   PasswordAlgorithmOutOfRange
   InvalidAlternateDomain
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AuthenticationError {
   InvalidIntegrityLength
   InvalidSha256IntegrityLength
@@ -234,15 +239,17 @@ pub(all) enum AuthenticationError {
   MessageIntegrityAlreadyPresent
   MissingMessageIntegrity
   InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
-  UnsupportedPasswordAlgorithm(UInt)
+  UnsupportedPasswordAlgorithm(UInt32)
   CredentialPreparationFailed(PrecisError)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum BindingBuildError {
   EncodeFailed(EncodeError)
   AddressFailed(AddressError)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DecodeError {
   HeaderTooShort
   InvalidMessageType(MessageTypeError)
@@ -252,38 +259,43 @@ pub(all) enum DecodeError {
   TruncatedAttributeHeader
   TruncatedAttributeValue
   TruncatedAttributePadding
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DiscoveryTransport {
   Udp
   Tcp
   Tls
   Dtls
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum EncodeError {
   InvalidMessageType(MessageTypeError)
   InvalidBodyLength
   AttributeTypeOutOfRange
   AttributeValueTooLong
   MessageTooLarge
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct ErrorCode {
-  code : UInt
+  code : UInt32
   reason : WireText
-} derive(Eq, @debug.Debug)
-pub fn ErrorCode::code(Self) -> UInt
-pub fn ErrorCode::new(UInt, WireText) -> Result[Self, AttributeValueError]
+}
+pub fn ErrorCode::code(Self) -> UInt32
+pub fn ErrorCode::new(UInt32, WireText) -> Result[Self, AttributeValueError]
 pub fn ErrorCode::reason(Self) -> WireText
-pub fn ErrorCode::standard(UInt) -> Result[Self, AttributeValueError]
+pub fn ErrorCode::standard(UInt32) -> Result[Self, AttributeValueError]
 
+#derive(Eq, @debug.Debug)
 pub struct Fingerprint {
-  value : UInt
-} derive(Eq, @debug.Debug)
+  value : UInt32
+}
 pub fn Fingerprint::from_bytes(BytesView) -> Result[Self, FingerprintError]
-pub fn Fingerprint::value(Self) -> UInt
+pub fn Fingerprint::value(Self) -> UInt32
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FingerprintError {
   InvalidFingerprintLength
   UnsupportedFingerprintAttribute
@@ -295,33 +307,37 @@ pub(all) enum FingerprintError {
   FingerprintNotLast
   FingerprintMismatch
   InvalidSecurityAttributeOrder(SecurityAttributeOrderError)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct Header {
   stun_method : Method
   message_class : MessageClass
-  body_length : Int
+  body_length : Int32
   transaction_id : TransactionId
-} derive(Eq, @debug.Debug)
-pub fn Header::body_length(Self) -> Int
+}
+pub fn Header::body_length(Self) -> Int32
 pub fn Header::message_class(Self) -> MessageClass
 pub fn Header::stun_method(Self) -> Method
 pub fn Header::transaction_id(Self) -> TransactionId
 
+#derive(Eq, @debug.Debug)
 pub(all) enum IpAddress {
   Ipv4(Ipv4Address)
   Ipv6(Ipv6Address)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct Ipv4Address {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 pub fn Ipv4Address::bytes(Self) -> Bytes
 pub fn Ipv4Address::from_bytes(Bytes) -> Result[Self, AddressError]
 
+#derive(Eq, @debug.Debug)
 pub struct Ipv6Address {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 pub fn Ipv6Address::bytes(Self) -> Bytes
 pub fn Ipv6Address::from_bytes(Bytes) -> Result[Self, AddressError]
 
@@ -335,96 +351,108 @@ pub fn LongTermCredentialKey::from_credentials(StringView, StringView, StringVie
 pub fn LongTermCredentialKey::from_credentials_with_algorithm(StringView, StringView, StringView, PasswordAlgorithm) -> Result[Self, AuthenticationError]
 pub fn LongTermCredentialKey::from_raw_credentials(StringView, StringView, StringView, algorithm? : PasswordAlgorithm) -> Result[Self, AuthenticationError]
 pub fn LongTermCredentialKey::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
-pub fn LongTermCredentialKey::verify_message_integrity_sha256(Self, BytesView, minimum_sha256_length? : Int) -> Result[Unit, AuthenticationError]
-pub fn LongTermCredentialKey::verify_preferred_message_integrity(Self, BytesView, minimum_sha256_length? : Int) -> Result[VerifiedMessageIntegrity, AuthenticationError]
+pub fn LongTermCredentialKey::verify_message_integrity_sha256(Self, BytesView, minimum_sha256_length? : Int32) -> Result[Unit, AuthenticationError]
+pub fn LongTermCredentialKey::verify_preferred_message_integrity(Self, BytesView, minimum_sha256_length? : Int32) -> Result[VerifiedMessageIntegrity, AuthenticationError]
 
+#derive(Eq, @debug.Debug)
 pub struct Message {
   header : Header
   attributes : ReadOnlyArray[AttributeFrame]
-} derive(Eq, @debug.Debug)
+}
 pub fn Message::attributes(Self) -> ReadOnlyArray[AttributeFrame]
-pub fn Message::find_attribute(Self, UInt) -> AttributeFrame?
-pub fn Message::find_attributes(Self, UInt) -> Array[AttributeFrame]
+pub fn Message::find_attribute(Self, UInt32) -> AttributeFrame?
+pub fn Message::find_attributes(Self, UInt32) -> Array[AttributeFrame]
 pub fn Message::header(Self) -> Header
 pub fn Message::new(Method, MessageClass, TransactionId, ArrayView[AttributeFrame]) -> Result[Self, EncodeError]
 pub fn Message::processing_view(Self) -> Self
-pub fn Message::unknown_comprehension_required(Self, ArrayView[UInt]) -> Array[UInt]
+pub fn Message::unknown_comprehension_required(Self, ArrayView[UInt32]) -> Array[UInt32]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MessageClass {
   Request
   Indication
   SuccessResponse
   ErrorResponse
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct MessageIntegrity {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 pub fn MessageIntegrity::bytes(Self) -> BytesView
 pub fn MessageIntegrity::from_bytes(BytesView) -> Result[Self, AuthenticationError]
 
+#derive(Eq, @debug.Debug)
 pub struct MessageIntegritySha256 {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 pub fn MessageIntegritySha256::bytes(Self) -> BytesView
 pub fn MessageIntegritySha256::from_bytes(BytesView) -> Result[Self, AuthenticationError]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum MessageTypeError {
   InvalidLeadingBits
   MethodOutOfRange
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Method {
   Binding
-  Unknown(UInt)
-} derive(Eq, @debug.Debug)
-pub fn Method::from_number(UInt) -> Self
-pub fn Method::number(Self) -> UInt
+  Unknown(UInt32)
+}
+pub fn Method::from_number(UInt32) -> Self
+pub fn Method::number(Self) -> UInt32
 
+#derive(Eq, @debug.Debug)
 pub struct PasswordAlgorithm {
-  algorithm : UInt
+  algorithm : UInt32
   parameters : Bytes
-} derive(Eq, @debug.Debug)
-pub fn PasswordAlgorithm::algorithm(Self) -> UInt
+}
+pub fn PasswordAlgorithm::algorithm(Self) -> UInt32
 pub fn PasswordAlgorithm::md5() -> Self
-pub fn PasswordAlgorithm::new(UInt, BytesView) -> Result[Self, AttributeValueError]
+pub fn PasswordAlgorithm::new(UInt32, BytesView) -> Result[Self, AttributeValueError]
 pub fn PasswordAlgorithm::parameters(Self) -> BytesView
 pub fn PasswordAlgorithm::sha256() -> Self
 
+#derive(Eq, @debug.Debug)
 pub struct PasswordAlgorithms {
   entries : ReadOnlyArray[PasswordAlgorithm]
-} derive(Eq, @debug.Debug)
-pub fn PasswordAlgorithms::contains(Self, UInt) -> Bool
+}
+pub fn PasswordAlgorithms::contains(Self, UInt32) -> Bool
 pub fn PasswordAlgorithms::entries(Self) -> ReadOnlyArray[PasswordAlgorithm]
 pub fn PasswordAlgorithms::new(ArrayView[PasswordAlgorithm]) -> Self
 
+#derive(Eq, @debug.Debug)
 pub struct Port {
-  value : UInt
-} derive(Eq, @debug.Debug)
-pub fn Port::new(UInt) -> Result[Self, AddressError]
-pub fn Port::value(Self) -> UInt
+  value : UInt32
+}
+pub fn Port::new(UInt32) -> Result[Self, AddressError]
+pub fn Port::value(Self) -> UInt32
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PrecisError {
   EmptyString
   DisallowedCodePoint(Char)
   UnsupportedCodePoint(Char)
-} derive(Eq, @debug.Debug)
+}
 
 pub struct ProtocolPackage {
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SecurityAttributeOrderError {
   DuplicateMessageIntegrity
   DuplicateMessageIntegritySha256
   DuplicateFingerprint
   MessageIntegrityAfterSha256
   FingerprintNotFinal
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct SecurityFeatures {
-  bits : UInt
-} derive(Eq, @debug.Debug)
-pub fn SecurityFeatures::bits(Self) -> UInt
+  bits : UInt32
+}
+pub fn SecurityFeatures::bits(Self) -> UInt32
 pub fn SecurityFeatures::encode(Self) -> String
 pub fn SecurityFeatures::new(password_algorithms~ : Bool, username_anonymity~ : Bool) -> Self
 pub fn SecurityFeatures::nonce_cookie(Self) -> String
@@ -441,91 +469,104 @@ pub fn ShortTermCredential::new(BytesView) -> Self
 pub fn ShortTermCredential::sign(Self, BytesView) -> Bytes
 pub fn ShortTermCredential::verify(Self, BytesView, BytesView) -> Result[Unit, AuthenticationError]
 pub fn ShortTermCredential::verify_message_integrity(Self, BytesView) -> Result[Unit, AuthenticationError]
-pub fn ShortTermCredential::verify_message_integrity_sha256(Self, BytesView, minimum_sha256_length? : Int) -> Result[Unit, AuthenticationError]
-pub fn ShortTermCredential::verify_preferred_message_integrity(Self, BytesView, minimum_sha256_length? : Int) -> Result[VerifiedMessageIntegrity, AuthenticationError]
+pub fn ShortTermCredential::verify_message_integrity_sha256(Self, BytesView, minimum_sha256_length? : Int32) -> Result[Unit, AuthenticationError]
+pub fn ShortTermCredential::verify_preferred_message_integrity(Self, BytesView, minimum_sha256_length? : Int32) -> Result[VerifiedMessageIntegrity, AuthenticationError]
 
+#derive(Eq, @debug.Debug)
 pub struct SrvRecord {
-  priority : Int
-  weight : Int
+  priority : Int32
+  weight : Int32
   target : String
-  port : Int
-} derive(Eq, @debug.Debug)
-pub fn SrvRecord::new(Int, Int, String, Int) -> Self
-pub fn SrvRecord::port(Self) -> Int
-pub fn SrvRecord::priority(Self) -> Int
+  port : Int32
+}
+pub fn SrvRecord::new(Int32, Int32, String, Int32) -> Self
+pub fn SrvRecord::port(Self) -> Int32
+pub fn SrvRecord::priority(Self) -> Int32
 pub fn SrvRecord::target(Self) -> String
-pub fn SrvRecord::weight(Self) -> Int
+pub fn SrvRecord::weight(Self) -> Int32
 
+#derive(Eq, @debug.Debug)
 pub(all) enum StreamFrame {
-  NeedMore(Int)
-  Complete(Int)
+  NeedMore(Int32)
+  Complete(Int32)
   Invalid(DecodeError)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TextAttribute {
   Username(WireText)
   Realm(WireText)
   Nonce(WireText)
   Software(WireText)
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct TransactionId {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 pub fn TransactionId::from_bytes(Bytes) -> Result[Self, TransactionIdError]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TransactionIdError {
   InvalidLength
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct TransportAddress {
   ip : IpAddress
   port : Port
-} derive(Eq, @debug.Debug)
+}
 pub fn TransportAddress::ip(Self) -> IpAddress
 pub fn TransportAddress::new(IpAddress, Port) -> Self
 pub fn TransportAddress::port(Self) -> Port
 
+#derive(Eq, @debug.Debug)
 pub struct UnknownAttributes {
-  values : ReadOnlyArray[UInt]
-} derive(Eq, @debug.Debug)
-pub fn UnknownAttributes::new(ArrayView[UInt]) -> Result[Self, EncodeError]
-pub fn UnknownAttributes::values(Self) -> ReadOnlyArray[UInt]
+  values : ReadOnlyArray[UInt32]
+}
+pub fn UnknownAttributes::new(ArrayView[UInt32]) -> Result[Self, EncodeError]
+pub fn UnknownAttributes::values(Self) -> ReadOnlyArray[UInt32]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum UserIdentificationError {
   MissingUserIdentity
   ConflictingUserIdentity
   InvalidUserIdentity(AttributeValueError)
   UnknownUser
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct Userhash {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 pub fn Userhash::bytes(Self) -> BytesView
 pub fn Userhash::compute(StringView, StringView) -> Self
 pub fn Userhash::from_bytes(BytesView) -> Result[Self, AttributeValueError]
 pub fn Userhash::matches(Self, Self) -> Bool
 
+#derive(Eq, @debug.Debug)
 pub(all) enum VerifiedIntegrityAlgorithm {
   LegacySha1
   Sha256
-} derive(Eq, @debug.Debug)
+}
 
+#derive(Eq, @debug.Debug)
 pub struct VerifiedMessageIntegrity {
   algorithm : VerifiedIntegrityAlgorithm
-  authenticated_attribute_count : Int
-} derive(Eq, @debug.Debug)
+  authenticated_attribute_count : Int32
+}
 pub fn VerifiedMessageIntegrity::algorithm(Self) -> VerifiedIntegrityAlgorithm
-pub fn VerifiedMessageIntegrity::authenticated_attribute_count(Self) -> Int
+pub fn VerifiedMessageIntegrity::authenticated_attribute_count(Self) -> Int32
 
-type WireError derive(Eq, @debug.Debug)
+#derive(Eq, @debug.Debug)
+type WireError
 
+#derive(Eq, @debug.Debug)
 pub struct WireText {
   bytes : Bytes
-} derive(Eq, @debug.Debug)
+}
 pub fn WireText::bytes(Self) -> Bytes
-pub fn WireText::character_count(Self) -> Int
+pub fn WireText::character_count(Self) -> Int32
 pub fn WireText::from_bytes(Bytes) -> Result[Self, AttributeValueError]
 
 // Type aliases

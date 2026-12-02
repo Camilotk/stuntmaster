@@ -32,7 +32,7 @@ fn response_with_extra(
 }
 
 ///|
-fn opaque_frame(attribute_type : UInt) -> @protocol.AttributeFrame {
+fn opaque_frame(attribute_type : UInt32) -> @protocol.AttributeFrame {
   @protocol.AttributeFrame::new(attribute_type, b"\x00\x00\x00\x00").unwrap()
 }
 

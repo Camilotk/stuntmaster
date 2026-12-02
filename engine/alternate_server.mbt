@@ -2,10 +2,11 @@
 /// Where a `300 Try Alternate` response redirects the client (RFC 8489 §10):
 /// the ALTERNATE-SERVER address plus, for (D)TLS, the ALTERNATE-DOMAIN the
 /// client must authenticate the alternate server's certificate against.
+#derive(Eq, @debug.Debug)
 pub struct AlternateServer {
   address : @protocol.TransportAddress
   domain : @protocol.AlternateDomain?
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 pub fn AlternateServer::address(
@@ -22,6 +23,7 @@ pub fn AlternateServer::domain(
 }
 
 ///|
+#derive(Eq, @debug.Debug)
 pub(all) enum AlternateServerError {
   /// The message is not an error response with code 300.
   NotTryAlternate
@@ -29,7 +31,7 @@ pub(all) enum AlternateServerError {
   MissingAlternateServer
   AlternateServerDecodeFailed(@protocol.AddressError)
   AlternateDomainDecodeFailed(@protocol.AttributeValueError)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Reads the redirect target out of a `300 Try Alternate` error response.
@@ -68,5 +70,5 @@ pub fn extract_alternate_server(
         Err(error) => return Err(AlternateDomainDecodeFailed(error))
       }
   }
-  Ok(AlternateServer::{ address, domain })
+  Ok(AlternateServer::{ address, domain, })
 }

@@ -8,7 +8,7 @@ pub struct Engine {
   /// 8489's plus the usage's (RFC 8489 §6.3). A property of the usage the
   /// engine speaks — it also governs indications, which belong to no
   /// transaction — so it lives here rather than in `OutboundRequest`.
-  priv known_attributes : Array[UInt]
+  priv known_attributes : Array[UInt32]
 }
 
 ///|
@@ -16,16 +16,16 @@ pub struct Engine {
 /// for a usage that adds attribute types (ICE's PRIORITY, TURN's LIFETIME,
 /// ...). The extra types are added to RFC 8489's, never instead of them.
 pub fn Engine::new(
-  additional_known_attributes? : ArrayView[UInt] = [],
+  additional_known_attributes~ : ArrayView[UInt32] = [],
 ) -> Engine {
-  let known_attributes : Array[UInt] = []
+  let known_attributes : Array[UInt32] = []
   for attribute_type in @protocol.rfc8489_attribute_types {
     known_attributes.push(attribute_type)
   }
   for attribute_type in additional_known_attributes {
     known_attributes.push(attribute_type)
   }
-  Engine::{ transactions: TransactionMap::new(), known_attributes }
+  Engine::{ transactions: TransactionMap::new(), known_attributes, }
 }
 
 ///|

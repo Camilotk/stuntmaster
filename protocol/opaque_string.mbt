@@ -1,5 +1,6 @@
 ///|
 /// Why `prepare_opaque_string` refused a string.
+#derive(Eq, @debug.Debug)
 pub(all) enum PrecisError {
   /// The string is empty after preparation (RFC 8264 §7, RFC 8265 §4.2.3).
   EmptyString
@@ -12,7 +13,7 @@ pub(all) enum PrecisError {
   /// general categories) it cannot be prepared correctly, so it is refused
   /// rather than guessed at.
   UnsupportedCodePoint(Char)
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Unicode space separators (general category Zs) other than U+0020.
@@ -58,7 +59,7 @@ fn is_supported_opaque_code_point(c : Char) -> Bool {
 /// NFKC, so the RFC 5769 §2.4 raw password `The­MªtrⅨ`
 /// (prepared there with RFC 5389's SASLprep) is rejected here.
 pub fn prepare_opaque_string(input : StringView) -> Result[String, PrecisError] {
-  let builder = StringBuilder::new()
+  let builder = StringBuilder()
   let mut count = 0
   for c in input {
     if is_non_ascii_space(c) {

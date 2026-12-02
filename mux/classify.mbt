@@ -2,11 +2,12 @@
 pub struct MuxPackage {}
 
 ///|
-let _mux_package : MuxPackage = MuxPackage::{  }
+let _mux_package : MuxPackage = MuxPackage::{ }
 
 ///|
 /// RFC 7983 first-byte demultiplexing categories, plus `Unknown` for input
 /// that is too short or doesn't fit any recognized range.
+#derive(Eq, @debug.Debug)
 pub(all) enum PacketClass {
   Stun
   Dtls
@@ -14,7 +15,7 @@ pub(all) enum PacketClass {
   Rtp
   Rtcp
   Unknown
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Classifies an inbound datagram per RFC 7983 §7, without fully parsing the
@@ -57,7 +58,7 @@ pub fn classify(datagram : Bytes) -> PacketClass {
 }
 
 ///|
-fn read_u32_be(data : Bytes, offset : Int) -> UInt {
+fn read_u32_be(data : Bytes, offset : Int32) -> UInt32 {
   (data[offset].to_uint() << 24) |
   (data[offset + 1].to_uint() << 16) |
   (data[offset + 2].to_uint() << 8) |

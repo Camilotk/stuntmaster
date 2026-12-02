@@ -3,7 +3,7 @@
 /// length, leaving integrity values untouched.
 fn append_raw_attribute(
   message : Bytes,
-  attribute_type : UInt,
+  attribute_type : UInt32,
   value : Bytes,
 ) -> Bytes {
   let padded = (value.length() + 3) / 4 * 4

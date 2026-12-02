@@ -5,16 +5,16 @@ priv struct Sha1Hasher {
 
 ///|
 fn Sha1Hasher::new() -> Sha1Hasher {
-  Sha1Hasher::{ data: [] }
+  Sha1Hasher::{ data: [], }
 }
 
 ///|
-impl @crypto.CryptoHasher for Sha1Hasher with fn size(_self : Sha1Hasher) -> Int {
+impl @crypto.CryptoHasher for Sha1Hasher with fn size(_self : Sha1Hasher) -> Int32 {
   20
 }
 
 ///|
-impl @crypto.CryptoHasher for Sha1Hasher with fn block_size(_self : Sha1Hasher) -> Int {
+impl @crypto.CryptoHasher for Sha1Hasher with fn block_size(_self : Sha1Hasher) -> Int32 {
   64
 }
 
@@ -40,7 +40,7 @@ impl @crypto.CryptoHasher for Sha1Hasher with fn update(
 impl @crypto.CryptoHasher for Sha1Hasher with fn finalize_into(
   self : Sha1Hasher,
   output : FixedArray[Byte],
-  offset~ : Int,
+  offset~ : Int32,
 ) -> Unit {
   let digest = Bytes::from_array(@crypto.sha1(Bytes::from_array(self.data)))
   output.blit_from_bytes(offset, digest, 0, digest.length())

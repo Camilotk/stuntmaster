@@ -3,12 +3,13 @@
 /// to validate the ALTERNATE-SERVER's certificate on a (D)TLS redirect. "It
 /// MUST be a valid DNS name [RFC1123] (including A-labels [RFC5890]) of 255
 /// or fewer ASCII characters."
+#derive(Eq, @debug.Debug)
 pub struct AlternateDomain {
   name : Bytes
-} derive(Eq, @debug.Debug)
+}
 
 ///|
-pub let max_alternate_domain_length : Int = 255
+pub let max_alternate_domain_length : Int32 = 255
 
 ///|
 fn is_dns_label_byte(byte : Byte) -> Bool {
@@ -61,7 +62,7 @@ pub fn AlternateDomain::new(
   if !validate_dns_name(bytes[:]) {
     Err(InvalidAlternateDomain)
   } else {
-    Ok(AlternateDomain::{ name: bytes })
+    Ok(AlternateDomain::{ name: bytes, })
   }
 }
 
@@ -85,7 +86,7 @@ pub fn decode_alternate_domain(
   if !validate_dns_name(frame.value) {
     return Err(InvalidAlternateDomain)
   }
-  Ok(AlternateDomain::{ name: frame.value.to_owned() })
+  Ok(AlternateDomain::{ name: frame.value.to_owned(), })
 }
 
 ///|
