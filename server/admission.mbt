@@ -191,3 +191,71 @@ fn with_configured_software(
   }
   all
 }
+
+///|
+/// Why `respond_try_alternate` would not build a 300.
+#derive(Eq, Debug)
+pub(all) enum TryAlternateError {
+  /// RFC 8489 §14.8: a 300 "MUST only be sent if the request included
+  /// either a USERNAME or USERHASH attribute and a valid MESSAGE-INTEGRITY
+  /// or MESSAGE-INTEGRITY-SHA256 attribute; otherwise, it MUST NOT be sent
+  /// and error code 400 (Bad Request) is suggested" — answer with
+  /// `respond_error(400, ...)`.
+  UnauthenticatedRequest
+  /// §10: the 300 "MUST include at least one ALTERNATE-SERVER attribute
+  /// ... of the same address family as the source IP address of the
+  /// request"; `alternates` has none.
+  NoAlternateOfRequestFamily
+  /// An address or the response could not be encoded.
+  EncodingFailed
+}
+
+///|
+/// Redirects the client with a 300 (Try Alternate), RFC 8489 §10: one
+/// ALTERNATE-SERVER per address in `alternates`, those of `source`'s address
+/// family first (the mandatory one), then the others (the RFC suggests one
+/// of the other family), each group in the given order; then
+/// ALTERNATE-DOMAIN when `domain` is given — §10 requires it over TLS/DTLS
+/// when the request was authenticated with MESSAGE-INTEGRITY-SHA256 and
+/// the alternate server's certificate differs, which only the caller
+/// knows. `source` is the request's source transport address.
+///
+/// The 300 is signed with the key that authenticated the request (§14.8:
+/// it "MUST be protected"); an unauthenticated request cannot be
+/// redirected.
+pub fn AdmittedRequest::respond_try_alternate(
+  self : AdmittedRequest,
+  source : @protocol.TransportAddress,
+  alternates : ArrayView[@protocol.TransportAddress],
+  config : ServerConfig,
+  domain? : @protocol.AlternateDomain,
+) -> Result[ServerOutcome, TryAlternateError] {
+  if self.signer is Unsigned {
+    return Err(UnauthenticatedRequest)
+  }
+  let same_family = (address : @protocol.TransportAddress) => {
+    match (address.ip(), source.ip()) {
+      (Ipv4(_), Ipv4(_)) | (Ipv6(_), Ipv6(_)) => true
+      _ => false
+    }
+  }
+  let ordered = alternates.iter().filter(same_family).to_array()
+  if ordered.is_empty() {
+    return Err(NoAlternateOfRequestFamily)
+  }
+  ordered.append(alternates.iter().filter(a => !same_family(a)).to_array())
+  let attributes = []
+  for address in ordered {
+    match @protocol.encode_alternate_server(address) {
+      Ok(frame) => attributes.push(frame)
+      Err(_) => return Err(EncodingFailed)
+    }
+  }
+  if domain is Some(domain) {
+    attributes.push(@protocol.encode_alternate_domain(domain))
+  }
+  match self.respond_error(@protocol.error_try_alternate, attributes, config) {
+    Drop(ResponseEncodingFailed) => Err(EncodingFailed)
+    outcome => Ok(outcome)
+  }
+}

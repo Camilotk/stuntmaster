@@ -40,6 +40,7 @@ pub struct AdmittedRequest {
 pub fn AdmittedRequest::request(Self) -> @protocol.Message
 pub fn AdmittedRequest::respond_error(Self, UInt32, ArrayView[@protocol.AttributeFrame], ServerConfig, reason? : @protocol.WireText) -> ServerOutcome
 pub fn AdmittedRequest::respond_success(Self, ArrayView[@protocol.AttributeFrame], ServerConfig) -> ServerOutcome
+pub fn AdmittedRequest::respond_try_alternate(Self, @protocol.TransportAddress, ArrayView[@protocol.TransportAddress], ServerConfig, domain? : @protocol.AlternateDomain) -> Result[ServerOutcome, TryAlternateError]
 pub fn AdmittedRequest::username(Self) -> String?
 
 #derive(Eq, @debug.Debug)
@@ -109,6 +110,13 @@ pub struct StatelessNonces {
 pub fn StatelessNonces::is_fresh(Self, @protocol.WireText, @protocol.TransportAddress) -> Bool
 pub fn StatelessNonces::issue(Self, @protocol.TransportAddress) -> String
 pub fn StatelessNonces::new(Bytes, () -> Int64, lifetime_ms? : Int64) -> Result[Self, StatelessNonceError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TryAlternateError {
+  UnauthenticatedRequest
+  NoAlternateOfRequestFamily
+  EncodingFailed
+}
 
 // Type aliases
 
