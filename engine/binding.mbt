@@ -255,8 +255,13 @@ pub(all) enum MappedAddressError {
 
 ///|
 /// Extracts the mapped endpoint from a Binding success response, preferring
-/// `XOR-MAPPED-ADDRESS` and falling back to the legacy `MAPPED-ADDRESS`.
-/// Callers pull this from the `Message` carried by `Effect::EmitSuccess`.
+/// `XOR-MAPPED-ADDRESS` and falling back to the legacy `MAPPED-ADDRESS`
+/// (sent by RFC 3489 servers). Callers pull this from the `Message` carried
+/// by `Effect::EmitSuccess`.
+///
+/// RFC 8489 §6.3.16: an address of an unsupported family "SHOULD be
+/// ignored", so such an attribute counts as absent; a malformed address of
+/// a supported family is `AddressDecodeFailed`.
 ///
 /// The XOR is undone with the transaction id in `message`'s own header —
 /// the id the response was actually sent with (RFC 8489 §14.2). After a
@@ -267,22 +272,23 @@ pub fn extract_mapped_address(
   _transaction_id : @protocol.TransactionId,
   message : @protocol.Message,
 ) -> Result[@protocol.TransportAddress, MappedAddressError] {
-  match message.find_attribute(@protocol.attribute_xor_mapped_address) {
-    Some(attribute) =>
-      return match
-        @protocol.decode_xor_mapped_address(
-          attribute.value(),
-          message.header().transaction_id(),
-        ) {
-        Ok(address) => Ok(address)
-        Err(error) => Err(AddressDecodeFailed(error))
-      }
-    None => ()
+  if message.find_attribute(@protocol.attribute_xor_mapped_address)
+    is Some(attribute) {
+    match
+      @protocol.decode_xor_mapped_address(
+        attribute.value(),
+        message.header().transaction_id(),
+      ) {
+      Ok(address) => return Ok(address)
+      Err(InvalidAddressFamily) => ()
+      Err(error) => return Err(AddressDecodeFailed(error))
+    }
   }
   match message.find_attribute(@protocol.attribute_mapped_address) {
     Some(attribute) =>
       match @protocol.decode_mapped_address(attribute.value()) {
         Ok(address) => Ok(address)
+        Err(InvalidAddressFamily) => Err(MissingMappedAddress)
         Err(error) => Err(AddressDecodeFailed(error))
       }
     None => Err(MissingMappedAddress)
