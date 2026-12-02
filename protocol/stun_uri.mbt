@@ -74,7 +74,7 @@ pub(all) enum StunUriError {
 /// Parses a STUN URI (RFC 7064 §3.1: `scheme ":" host [ ":" port ]`, with
 /// RFC 3986's `host` and `port`). A dedicated parser, as RFC 7064 requires
 /// ("Developers MUST NOT use a generic hierarchical URI parser"). The host
-/// is returned as written; an empty port means the default.
+/// name is percent-decoded and lowercased; an empty port means the default.
 pub fn parse_stun_uri(text : StringView) -> Result[StunUri, StunUriError] {
   guard text.find(":") is Some(colon) else { return Err(UnknownScheme) }
   let scheme = match text[:colon].to_owned().to_lower() {
@@ -129,7 +129,7 @@ pub fn parse_stun_uri(text : StringView) -> Result[StunUri, StunUriError] {
 ///|
 /// RFC 3986 `host`: `IP-literal` (only bracketed IPv6; IPvFuture is not
 /// supported), `IPv4address`, or `reg-name` (unreserved, percent-encoded or
-/// sub-delims characters). A reg-name that merely looks numeric
+/// sub-delims characters), decoded by `decode_reg_name`. A reg-name that merely looks numeric
 /// (`999.1.1.1`) is a name, per RFC 3986's first-match rule.
 fn parse_uri_host(text : StringView) -> StunHost? {
   if text.has_prefix("[") {
@@ -142,8 +142,38 @@ fn parse_uri_host(text : StringView) -> StunHost? {
     Some(HostAddress(Ipv4(ipv4)))
   } else {
     guard text.length() > 0 && is_reg_name(text) else { return None }
-    Some(HostName(text.to_owned()))
+    match decode_reg_name(text) {
+      Some(name) => Some(HostName(name))
+      None => None
+    }
   }
+}
+
+///|
+/// The name a reg-name stands for: percent-encoded octets decoded (RFC 3986
+/// §2.1), the result UTF-8, ASCII letters lowercased (hosts are
+/// case-insensitive, §3.2.2). `None` if the octets are not UTF-8.
+fn decode_reg_name(text : StringView) -> String? {
+  let chars = text.iter().to_array()
+  let octets = []
+  let mut i = 0
+  while i < chars.length() {
+    if chars[i] == '%' {
+      let high = hex_value(chars[i + 1]).unwrap_or(0)
+      let low = hex_value(chars[i + 2]).unwrap_or(0)
+      octets.push(((high << 4) | low).to_byte())
+      i = i + 3
+    } else {
+      for byte in @utf8.encode(chars[i].to_string()) {
+        octets.push(byte)
+      }
+      i = i + 1
+    }
+  }
+  let decoded = @utf8.decode(Bytes::from_array(octets[:])) catch {
+    _ => return None
+  }
+  Some(decoded.to_lower())
 }
 
 ///|

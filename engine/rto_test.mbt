@@ -113,3 +113,12 @@ test "a cache lookup keeps the entry fresh" {
   assert_eq(cache.rto_ms(ip(1, 3478), now_ms=500_000L), 300)
   assert_eq(cache.rto_ms(ip(1, 3478), now_ms=1_000_000L), 300)
 }
+
+///|
+test "peeking at the cache neither refreshes nor creates an entry" {
+  let cache = @engine.RtoCache::new()
+  cache.record(ip(1, 3478), 100, retransmitted=false, now_ms=0L)
+  assert_eq(cache.peek_rto_ms(ip(1, 3478), now_ms=500_000L), 300)
+  // The peek did not count as a transaction: still stale at 10 min + 1.
+  assert_eq(cache.peek_rto_ms(ip(1, 3478), now_ms=600_001L), 500)
+}

@@ -700,7 +700,10 @@ fn Core::learn_rto(
         retransmitted=sends > 1,
         now_ms=now,
       )
-    Ended(TimedOut) => cache.timed_out(transaction.destination(), now_ms=now)
+    // A whole-transaction timeout is not an RTT sample, and the transaction
+    // already backed off across its retransmissions; doubling the cached
+    // RTO too would compound over an outage (each later request waiting
+    // far longer than Ti).
     Ended(_) => ()
   }
 }
@@ -709,7 +712,7 @@ fn Core::learn_rto(
 /// The RTO the next transaction to `destination` would start with.
 fn Core::rto_ms(self : Core, destination : @protocol.TransportAddress) -> Int32 {
   match self.rto {
-    Some(cache) => cache.rto_ms(destination, now_ms=@async.now())
+    Some(cache) => cache.peek_rto_ms(destination, now_ms=@async.now())
     None => @engine.default_initial_rto_ms
   }
 }
@@ -747,10 +750,13 @@ fn Core::remember_session(
   let destination = transaction.destination()
   let established = match outcome {
     Succeeded(_) => self.engine.long_term_session(id)
-    Ended(Failed(AuthenticationFailed)) => None
-    // Anything else (a timeout, a server error) says nothing about the
-    // session; keep it.
-    Ended(_) => return
+    // Any failure may mean the session no longer matches the server (a
+    // restart, a new realm or algorithm policy, a lost nonce) — and an
+    // unsigned challenge to a session-signed request is untrusted, so the
+    // transaction cannot recover on its own. Drop it: the next request
+    // starts over with a bare first request (RFC 8489 §9.2.3.1), at worst
+    // one extra round trip.
+    Ended(_) => None
   }
   self.sessions.retain(entry => {
     !(entry.0 == destination && entry.1.username() == username)

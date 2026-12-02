@@ -196,6 +196,7 @@ pub struct RtoCache {
   // private fields
 }
 pub fn RtoCache::new(initial_rto_ms? : Int32) -> Self
+pub fn RtoCache::peek_rto_ms(Self, @protocol.TransportAddress, now_ms~ : Int64) -> Int32
 pub fn RtoCache::record(Self, @protocol.TransportAddress, Int32, retransmitted~ : Bool, now_ms~ : Int64) -> Unit
 pub fn RtoCache::rto_ms(Self, @protocol.TransportAddress, now_ms~ : Int64) -> Int32
 pub fn RtoCache::timed_out(Self, @protocol.TransportAddress, now_ms~ : Int64) -> Unit

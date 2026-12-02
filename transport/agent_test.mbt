@@ -1178,3 +1178,68 @@ async test "resend_on_server_error does not resend other errors" {
   )
   assert_eq(seen.val, 1)
 }
+
+///|
+/// A cached session must not outlive the server state it came from: when a
+/// session-started request fails (here the server changed realm, so its
+/// unsigned 401 is untrusted and the request times out), the next request
+/// starts over with a bare first request (RFC 8489 §9.2.3.1) and succeeds.
+async test "a session that stops working is dropped" {
+  let realm = @ref.Ref::Ref("example.org")
+  let handler : async (@transport.Datagram) -> @server.ServerOutcome = fn(
+    datagram,
+  ) {
+    let authentication = @server.LongTermAuthentication::new(
+      realm.val,
+      _ => "f//499k954d6OL34oL9FSTvy64sA",
+      (_, _) => true,
+      username => if username == "alice" { Some("secret") } else { None },
+    )
+    @server.process_long_term_binding_request(
+      datagram.data()[:],
+      datagram.source(),
+      @server.ServerConfig::new(),
+      authentication,
+    )
+  }
+  @transport.with_udp_agent(loopback_v4(), on_request=handler, server => {
+    @transport.with_udp_agent(loopback_v4(), client => {
+      let credential = @engine.LongTerm("alice", "secret")
+      let first = @async.with_timeout(TEST_DEADLINE_MS, () => {
+        client.binding(server.local_address(), credential~)
+      })
+      assert_true(first is Ok(_))
+      realm.val = "elsewhere.example"
+      let stale = @async.with_timeout(TEST_DEADLINE_MS, () => {
+        client.binding(
+          server.local_address(),
+          credential~,
+          policy=quick_policy(),
+        )
+      })
+      assert_true(stale is Err(_))
+      let fresh = @async.with_timeout(TEST_DEADLINE_MS, () => {
+        client.binding(server.local_address(), credential~)
+      })
+      assert_true(fresh is Ok(_))
+    })
+  })
+}
+
+///|
+/// Whole-transaction timeouts do not inflate the RTO (they are not RTT
+/// samples), and reading it does not keep it alive.
+async test "timeouts do not back the RTO off" {
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=_ => Drop(IndicationReceived),
+    silent => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        for _ in 0..<3 {
+          let _ = client.binding(silent.local_address(), policy=quick_policy())
+        }
+        assert_eq(client.rto_ms(silent.local_address()), 500)
+      })
+    },
+  )
+}

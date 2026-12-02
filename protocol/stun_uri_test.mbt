@@ -54,10 +54,10 @@ test "a stuns URI naming an IP address is rejected" {
 }
 
 ///|
-test "the scheme is case-insensitive; the host is kept as written" {
+test "scheme and host are case-insensitive; the host is lowercased" {
   let uri = @protocol.parse_stun_uri("STUN:Example.ORG").unwrap()
   assert_eq(uri.scheme(), @protocol.Stun)
-  assert_eq(uri.host(), @protocol.HostName("Example.ORG"))
+  assert_eq(uri.host(), @protocol.HostName("example.org"))
 }
 
 ///|
@@ -104,9 +104,15 @@ test "an empty port means the default; percent-encoding is allowed" {
     @protocol.parse_stun_uri("stun:example.org:").unwrap().port().value(),
     3478,
   )
+  // RFC 3986 §2.1: percent-encoded octets are decoded for resolution.
   assert_eq(
     @protocol.parse_stun_uri("stun:ex%41mple.org").unwrap().host(),
-    @protocol.HostName("ex%41mple.org"),
+    @protocol.HostName("example.org"),
+  )
+  // A decoded name must be UTF-8.
+  assert_eq(
+    @protocol.parse_stun_uri("stun:ex%ffmple.org"),
+    Err(@protocol.InvalidHost),
   )
 }
 

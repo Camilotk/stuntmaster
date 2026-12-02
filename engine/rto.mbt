@@ -158,6 +158,22 @@ pub fn RtoCache::rto_ms(
 }
 
 ///|
+/// The RTO the next transaction to `server` would start with, without
+/// counting as a transaction (nothing is refreshed, pruned or created).
+pub fn RtoCache::peek_rto_ms(
+  self : RtoCache,
+  server : @protocol.TransportAddress,
+  now_ms~ : Int64,
+) -> Int32 {
+  for entry in self.entries {
+    if entry.0 == server.ip() && now_ms - entry.2 <= rto_cache_lifetime_ms {
+      return entry.1.rto_ms()
+    }
+  }
+  RtoEstimator::new(initial_rto_ms=self.initial_rto_ms).rto_ms()
+}
+
+///|
 /// Feeds a round-trip time measured to `server` (see `RtoEstimator::record`).
 pub fn RtoCache::record(
   self : RtoCache,

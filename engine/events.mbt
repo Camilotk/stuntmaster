@@ -70,10 +70,10 @@ pub struct OutboundRequest {
   /// engine owns no randomness. RFC 8489 §5 requires a new id for every new
   /// request, so a retry is only possible while one is left.
   priv retry_transaction_ids : Array[@protocol.TransactionId]
-  /// How many 438 (Stale Nonce) responses may be answered with a retry,
-  /// separately from `challenge_retry_limit`, which counts 401 retries.
   /// The long-term session the request was signed under, if any.
   priv long_term_session : LongTermSession?
+  /// How many 438 (Stale Nonce) responses may be answered with a retry,
+  /// separately from `challenge_retry_limit`, which counts 401 retries.
   priv stale_nonce_retry_limit : Int32
   /// The transport the request is sent over (default `Unreliable`).
   priv transport_reliability : TransportReliability
