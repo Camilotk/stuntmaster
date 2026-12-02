@@ -44,6 +44,10 @@ pub struct UdpAgent {
 /// oversized request fails with `Oversized`, an indication raises
 /// `OversizedMessage`, and an oversized response is not sent. Non-STUN
 /// `send_raw` traffic is not limited.
+///
+/// `software`, if given, is added as a SOFTWARE attribute to every request
+/// (RFC 8489 §6.1.2) that does not carry one already. It is off by default:
+/// it tells attackers what runs here (§16.1.2).
 pub async fn[X] with_udp_agent(
   local_address : @protocol.TransportAddress,
   f : async (UdpAgent) -> X,
@@ -52,6 +56,7 @@ pub async fn[X] with_udp_agent(
   on_other? : async (Datagram) -> Unit,
   additional_known_attributes? : ArrayView[UInt32],
   max_message_size? : Int32,
+  software? : @protocol.WireText,
 ) -> X {
   let socket = @socket.UdpServer(
     to_socket_addr(local_address),
@@ -73,6 +78,7 @@ pub async fn[X] with_udp_agent(
         socket.sendto(bytes, datagram.reply_to)
       },
       additional_known_attributes,
+      software,
     )
     let agent = UdpAgent::{ core, socket, }
     group.spawn_bg(() => agent.receive_loop(), no_wait=true)

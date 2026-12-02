@@ -57,6 +57,9 @@ priv struct Core {
   /// Sends a server response back the way `request` came (RFC 8489
   /// §6.3.13).
   reply : async (Bytes, Datagram) -> Unit
+  /// The SOFTWARE attribute added to every request (RFC 8489 §6.1.2), if
+  /// configured.
+  software : @protocol.AttributeFrame?
   /// Set once the transport is gone (a closed stream): new transactions
   /// fail at once instead of waiting for a timeout.
   mut closed : Bool
@@ -71,8 +74,13 @@ fn Core::new(
   send : async (Bytes, @protocol.TransportAddress) -> Unit,
   reply : async (Bytes, Datagram) -> Unit,
   additional_known_attributes : ArrayView[UInt32]?,
+  software : @protocol.WireText?,
 ) -> Core {
   {
+    // A `WireText` is already within SOFTWARE's limits, so this encodes.
+    software: software.map(text => {
+      @protocol.encode_text_attribute(Software(text)).unwrap()
+    }),
     engine: @engine.Engine::new(additional_known_attributes?),
     ids: SecureIdPool::new(),
     spawn,
@@ -100,6 +108,7 @@ async fn Core::request(
   if self.closed {
     return Err(Failed(TransportFailure))
   }
+  let attributes = with_software(attributes, self.software)
   self.ids.reserve(ids_per_transaction)
   // The transport may have closed while the CSPRNG was being read.
   if self.closed {
@@ -128,6 +137,25 @@ async fn Core::request(
   match queue.get() {
     Succeeded(response) => Ok(response)
     Ended(failure) => Err(failure)
+  }
+}
+
+///|
+/// `attributes` plus the configured SOFTWARE, unless the caller already
+/// supplies one.
+fn with_software(
+  attributes : ArrayView[@protocol.AttributeFrame],
+  software : @protocol.AttributeFrame?,
+) -> ArrayView[@protocol.AttributeFrame] {
+  match software {
+    Some(frame) if !attributes
+      .iter()
+      .any(a => a.attribute_type() == @protocol.attribute_software) => {
+      let all = attributes.to_owned()
+      all.push(frame)
+      all[:]
+    }
+    _ => attributes
   }
 }
 

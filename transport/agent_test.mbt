@@ -388,3 +388,62 @@ async test "max_message_size overrides the default limit" {
     },
   )
 }
+
+///|
+/// The SOFTWARE values on the requests a server receives (None: absent).
+async fn software_seen(
+  software : @protocol.WireText?,
+  attributes : Array[@protocol.AttributeFrame],
+) -> Array[String?] {
+  let seen : Array[String?] = []
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=datagram => {
+      let message = @protocol.decode_message(datagram.data()[:]).unwrap()
+      let values = message
+        .attributes()
+        .iter()
+        .filter(a => a.attribute_type() == @protocol.attribute_software)
+        .to_array()
+      seen.push(
+        match values {
+          [] => None
+          [one] => Some(@utf8.decode(one.value().to_owned()))
+          _ => Some("<duplicated>")
+        },
+      )
+      @server.process_binding_request(
+        datagram.data()[:],
+        datagram.source(),
+        @server.ServerConfig::new(),
+      )
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), software?, client => {
+        let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.request(server.local_address(), Binding, attributes)
+        })
+        assert_true(result is Ok(_))
+      })
+    },
+  )
+  seen
+}
+
+///|
+/// RFC 8489 §6.1.2: a request SHOULD carry SOFTWARE; §16.1.2 makes it a
+/// configurable option.
+async test "client requests carry the configured SOFTWARE" {
+  let software = @protocol.WireText::from_bytes(b"stuntmaster test").unwrap()
+  assert_eq(software_seen(Some(software), []), [Some("stuntmaster test")])
+  assert_eq(software_seen(None, []), [None])
+}
+
+///|
+async test "a caller's own SOFTWARE attribute is not duplicated" {
+  let configured = @protocol.WireText::from_bytes(b"configured").unwrap()
+  let own = @protocol.encode_text_attribute(
+    Software(@protocol.WireText::from_bytes(b"own").unwrap()),
+  ).unwrap()
+  assert_eq(software_seen(Some(configured), [own]), [Some("own")])
+}

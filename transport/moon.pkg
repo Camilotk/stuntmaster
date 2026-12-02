@@ -11,6 +11,7 @@ import {
 import {
   "moonbitlang/core/debug",
   "moonbitlang/core/ref",
+  "moonbitlang/core/encoding/utf8",
 } for "test"
 
 supported_targets = "+native"

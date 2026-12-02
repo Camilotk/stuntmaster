@@ -328,6 +328,7 @@ fn new_stream_connection(
   framer : StreamFramer,
   handlers : Handlers,
   additional_known_attributes : ArrayView[UInt32]?,
+  software : @protocol.WireText?,
   spawn : (async () -> Unit) -> @async.Task[Unit],
 ) -> StreamConnection {
   let writing = @async.Mutex()
@@ -345,6 +346,7 @@ fn new_stream_connection(
     send,
     (message, _) => send(message, stream.remote_address),
     additional_known_attributes,
+    software,
   )
   StreamConnection::{
     core,
@@ -449,8 +451,9 @@ fn concat_bytes(a : Bytes, b : Bytes) -> Bytes {
 
 ///|
 /// Connects to `remote` over TCP and runs `f` with a STUN agent on the
-/// connection; the connection is closed when `f` returns. Handlers work as
-/// for `with_udp_agent`, on frames cut by `framer` (plain STUN by default).
+/// connection; the connection is closed when `f` returns. Handlers and
+/// `software` work as for `with_udp_agent`, on frames cut by `framer`
+/// (plain STUN by default); there is no size limit on a stream.
 pub async fn[X] with_tcp_connection(
   remote : @protocol.TransportAddress,
   f : async (StreamConnection) -> X,
@@ -460,6 +463,7 @@ pub async fn[X] with_tcp_connection(
   on_indication? : async (@protocol.Message, Datagram) -> Unit,
   on_other? : async (Datagram) -> Unit,
   additional_known_attributes? : ArrayView[UInt32],
+  software? : @protocol.WireText,
 ) -> X {
   let remote_socket_address = to_socket_addr(remote)
   let tcp = @async.with_timeout(connect_timeout_ms, () => {
@@ -472,6 +476,7 @@ pub async fn[X] with_tcp_connection(
     framer,
     Handlers::{ on_request, on_indication, on_other, },
     additional_known_attributes,
+    software,
     f,
   )
 }
@@ -516,6 +521,7 @@ pub async fn[X] with_tls_connection(
   on_indication? : async (@protocol.Message, Datagram) -> Unit,
   on_other? : async (Datagram) -> Unit,
   additional_known_attributes? : ArrayView[UInt32],
+  software? : @protocol.WireText,
 ) -> X {
   let remote_socket_address = to_socket_addr(remote)
   let (tcp, tls) = @async.with_timeout(connect_timeout_ms, () => {
@@ -555,6 +561,7 @@ pub async fn[X] with_tls_connection(
     framer,
     Handlers::{ on_request, on_indication, on_other, },
     additional_known_attributes,
+    software,
     f,
   )
 }
@@ -572,6 +579,7 @@ async fn[X] run_client_stream(
   framer : StreamFramer,
   handlers : Handlers,
   additional_known_attributes : ArrayView[UInt32]?,
+  software : @protocol.WireText?,
   f : async (StreamConnection) -> X,
 ) -> X {
   @async.with_task_group(group => {
@@ -580,6 +588,7 @@ async fn[X] run_client_stream(
       framer,
       handlers,
       additional_known_attributes,
+      software,
       task => group.spawn(task, no_wait=true, allow_failure=true),
     )
     connection.receive_task = Some(
@@ -611,6 +620,7 @@ pub async fn[X] with_tcp_server(
   on_other? : async (Datagram) -> Unit,
   on_connection? : async (StreamConnection) -> Unit,
   additional_known_attributes? : ArrayView[UInt32],
+  software? : @protocol.WireText,
 ) -> X {
   let listener = @socket.TcpServer(
     to_socket_addr(local_address),
@@ -631,6 +641,7 @@ pub async fn[X] with_tcp_server(
               framer,
               handlers,
               additional_known_attributes,
+              software,
               task => {
                 connection_group.spawn(task, no_wait=true, allow_failure=true)
               },
