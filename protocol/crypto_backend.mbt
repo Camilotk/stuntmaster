@@ -62,6 +62,11 @@ fn hmac_sha1(key : BytesView, message : BytesView) -> Bytes {
 }
 
 ///|
-fn hmac_sha256(key : BytesView, message : BytesView) -> Bytes {
+/// HMAC-SHA256 (RFC 2104 with SHA-256), exposed for usage-level needs that
+/// must stay inside this module's single crypto adapter — `server`'s
+/// stateless nonces, for one. Not for authenticating STUN messages: use
+/// `LongTermCredentialKey`/`ShortTermCredential`, which apply RFC 8489's
+/// message rules.
+pub fn hmac_sha256(key : BytesView, message : BytesView) -> Bytes {
   Bytes::from_array(@crypto.hmac(@crypto.SHA256::new(), key, message))
 }

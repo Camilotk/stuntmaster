@@ -50,6 +50,8 @@ pub fn build_binding_success_response(TransactionId, TransportAddress, ArrayView
 
 pub fn build_nonce_with_cookie(SecurityFeatures, StringView) -> Result[WireText, AttributeValueError]
 
+pub fn constant_time_equal(BytesView, BytesView) -> Bool
+
 pub fn decode_alternate_domain(AttributeFrame) -> Result[AlternateDomain, AttributeValueError]
 
 pub fn decode_alternate_server(AttributeFrame) -> Result[TransportAddress, AddressError]
@@ -137,6 +139,8 @@ pub let error_unauthenticated : UInt32
 pub let error_unknown_attribute : UInt32
 
 pub let header_size : Int32
+
+pub fn hmac_sha256(BytesView, BytesView) -> Bytes
 
 pub fn identify_user(Message, StringView, ArrayView[String]) -> Result[String, UserIdentificationError]
 

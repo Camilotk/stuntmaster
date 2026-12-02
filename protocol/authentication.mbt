@@ -41,7 +41,9 @@ pub fn ShortTermCredential::sign(
 }
 
 ///|
-fn constant_time_equal(left : BytesView, right : BytesView) -> Bool {
+/// Compares two byte strings in time that depends only on their lengths,
+/// for checking MACs without leaking how many leading bytes matched.
+pub fn constant_time_equal(left : BytesView, right : BytesView) -> Bool {
   if left.length() != right.length() {
     return false
   }

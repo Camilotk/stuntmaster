@@ -15,6 +15,8 @@ pub fn admit_short_term_request(BytesView, ServerConfig, (String) -> Bytes?) -> 
 
 pub fn classify_inbound(BytesView, config? : ServerConfig) -> Inbound
 
+pub let default_nonce_lifetime_ms : Int64
+
 pub fn process_binding_request(BytesView, @protocol.TransportAddress, ServerConfig) -> ServerOutcome
 
 pub fn process_long_term_binding_request(BytesView, @protocol.TransportAddress, ServerConfig, LongTermAuthentication) -> ServerOutcome
@@ -94,6 +96,19 @@ pub(all) enum ServerOutcome {
   Respond(Bytes)
   Drop(IgnoreReason)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StatelessNonceError {
+  SecretTooShort
+  NonPositiveLifetime
+}
+
+pub struct StatelessNonces {
+  // private fields
+}
+pub fn StatelessNonces::is_fresh(Self, @protocol.WireText, @protocol.TransportAddress) -> Bool
+pub fn StatelessNonces::issue(Self, @protocol.TransportAddress) -> String
+pub fn StatelessNonces::new(Bytes, () -> Int64, lifetime_ms? : Int64) -> Result[Self, StatelessNonceError]
 
 // Type aliases
 
