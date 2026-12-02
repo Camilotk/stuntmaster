@@ -11,6 +11,9 @@ pub(all) enum TransactionFailure {
   /// No usable response before the retransmission policy ran out (RFC 8489
   /// §6.2.1, or Ti over a reliable transport, §6.2.2).
   TimedOut
+  /// A request (or its challenge retry) of `size` bytes exceeded the UDP
+  /// size limit `limit` (RFC 8489 §6.1) and was not sent.
+  Oversized(size~ : Int32, limit~ : Int32)
 }
 
 ///|
@@ -270,14 +273,19 @@ async fn Core::apply(
   for effect in effects {
     match effect {
       SendDatagram(bytes, destination) => {
-        let sent = try {
+        let failure : TransactionFailure? = try {
           (self.send)(bytes, destination)
-          true
+          None
         } catch {
-          _ => false
+          OversizedMessage(size~, limit~) => Some(Oversized(size~, limit~))
+          _ => Some(Failed(TransportFailure))
         }
-        if !sent && driving is Some(id) {
-          self.apply(self.engine.handle(TransportFailed(id)), None, None)
+        if failure is Some(failure) && driving is Some(id) {
+          // The engine ends the transaction as a transport failure; the
+          // caller gets the more precise reason first.
+          let effects = self.engine.handle(TransportFailed(id))
+          self.resolve(id, Ended(failure))
+          self.apply(effects, None, None)
         }
       }
       ScheduleTimer(timer, delay) => {

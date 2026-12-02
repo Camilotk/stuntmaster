@@ -36,6 +36,14 @@ pub struct UdpAgent {
 /// `additional_known_attributes` declares the usage's comprehension-required
 /// attributes, as for `@engine.Engine::new`. An IPv6 `local_address` is bound
 /// IPv6-only, so IPv4 peers are never reported as v4-mapped IPv6 addresses.
+///
+/// Every STUN message sent — requests, retries, indications and responses —
+/// must fit `max_message_size` (default: `default_udp_message_limit`, the
+/// RFC 8489 §6.1 limit for an unknown path MTU). Pass the path MTU's limit
+/// when it is known, or a larger value for MTU probing (RFC 5780). An
+/// oversized request fails with `Oversized`, an indication raises
+/// `OversizedMessage`, and an oversized response is not sent. Non-STUN
+/// `send_raw` traffic is not limited.
 pub async fn[X] with_udp_agent(
   local_address : @protocol.TransportAddress,
   f : async (UdpAgent) -> X,
@@ -43,6 +51,7 @@ pub async fn[X] with_udp_agent(
   on_indication? : async (@protocol.Message, Datagram) -> Unit,
   on_other? : async (Datagram) -> Unit,
   additional_known_attributes? : ArrayView[UInt32],
+  max_message_size? : Int32,
 ) -> X {
   let socket = @socket.UdpServer(
     to_socket_addr(local_address),
@@ -55,8 +64,14 @@ pub async fn[X] with_udp_agent(
       Handlers::{ on_request, on_indication, on_other, },
       from_socket_addr(socket.addr),
       Unreliable,
-      (bytes, destination) => socket.sendto(bytes, to_socket_addr(destination)),
-      (bytes, datagram) => socket.sendto(bytes, datagram.reply_to),
+      (bytes, destination) => {
+        check_udp_size(bytes, destination, max_message_size)
+        socket.sendto(bytes, to_socket_addr(destination))
+      },
+      (bytes, datagram) => {
+        check_udp_size(bytes, datagram.source, max_message_size)
+        socket.sendto(bytes, datagram.reply_to)
+      },
       additional_known_attributes,
     )
     let agent = UdpAgent::{ core, socket, }
@@ -198,6 +213,43 @@ pub fn binding_responder(
 ) -> async (Datagram) -> @server.ServerOutcome {
   fn(datagram) {
     @server.process_binding_request(datagram.data[:], datagram.source, config)
+  }
+}
+
+///|
+/// Raised when a STUN message is over the UDP size limit (RFC 8489 §6.1)
+/// and so was not sent.
+#derive(Debug)
+pub suberror OversizedMessage {
+  OversizedMessage(size~ : Int32, limit~ : Int32)
+}
+
+///|
+/// The largest STUN message RFC 8489 §6.1 lets an agent send over UDP to
+/// `destination` when the path MTU is unknown: under 548 bytes for IPv4
+/// (a 576-byte packet minus the 20-byte IP and 8-byte UDP headers), and
+/// 1232 bytes for IPv6 (1280 − 40 − 8).
+pub fn default_udp_message_limit(
+  destination : @protocol.TransportAddress,
+) -> Int32 {
+  match destination.ip() {
+    Ipv4(_) => 547
+    Ipv6(_) => 1232
+  }
+}
+
+///|
+fn check_udp_size(
+  message : Bytes,
+  destination : @protocol.TransportAddress,
+  max_message_size : Int32?,
+) -> Unit raise OversizedMessage {
+  let limit = match max_message_size {
+    Some(limit) => limit
+    None => default_udp_message_limit(destination)
+  }
+  if message.length() > limit {
+    raise OversizedMessage(size=message.length(), limit~)
   }
 }
 

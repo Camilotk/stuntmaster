@@ -295,3 +295,96 @@ async test "a handler can run a transaction on its own agent" {
     },
   )
 }
+
+///|
+/// A comprehension-optional attribute of a made-up usage, `length` bytes.
+fn padding_attribute(length : Int32) -> @protocol.AttributeFrame {
+  @protocol.AttributeFrame::new(0xC0FE, Bytes::make(length, 0)[:]).unwrap()
+}
+
+///|
+/// RFC 8489 §6.1: with the path MTU unknown, a STUN message over UDP must
+/// be under 548 bytes for IPv4 (576 − 20 − 8) and at most 1232 for IPv6
+/// (1280 − 40 − 8); outside MTU probing the limit "MUST be followed".
+async test "requests over the RFC 8489 §6.1 UDP size limit are not sent" {
+  let received = @ref.Ref::Ref(0)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=datagram => {
+      received.val += 1
+      @server.process_binding_request(
+        datagram.data()[:],
+        datagram.source(),
+        @server.ServerConfig::new(),
+      )
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        // 20-byte header + 4-byte attribute header + 520 = 544: allowed.
+        let fits = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.request(server.local_address(), Binding, [
+            padding_attribute(520),
+          ])
+        })
+        assert_true(fits is Ok(_))
+        // 548 bytes: refused before anything is sent.
+        let too_big = client.request(server.local_address(), Binding, [
+          padding_attribute(524),
+        ])
+        assert_eq(too_big.map(_ => ()), Err(Oversized(size=548, limit=547)))
+        let indication = try {
+          let _ = client.indicate(server.local_address(), Binding, [
+            padding_attribute(524),
+          ])
+          false
+        } catch {
+          @transport.OversizedMessage(size=548, limit=547) => true
+          _ => false
+        }
+        assert_true(indication)
+      })
+    },
+  )
+  assert_eq(received.val, 1)
+}
+
+///|
+async test "the IPv6 limit is 1232 bytes" {
+  @transport.with_udp_agent(
+    loopback_v6(),
+    on_request=@transport.binding_responder(@server.ServerConfig::new()),
+    server => {
+      @transport.with_udp_agent(loopback_v6(), client => {
+        let fits = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.request(server.local_address(), Binding, [
+            padding_attribute(1208),
+          ])
+        })
+        assert_true(fits is Ok(_))
+        let too_big = client.request(server.local_address(), Binding, [
+          padding_attribute(1212),
+        ])
+        assert_eq(too_big.map(_ => ()), Err(Oversized(size=1236, limit=1232)))
+      })
+    },
+  )
+}
+
+///|
+/// A known path MTU, or MTU probing (RFC 5780), sets its own limit.
+async test "max_message_size overrides the default limit" {
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=@transport.binding_responder(@server.ServerConfig::new()),
+    server => {
+      @transport.with_udp_agent(loopback_v4(), max_message_size=1472, client => {
+        let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.request(server.local_address(), Binding, [
+            padding_attribute(1000),
+          ])
+        })
+        assert_true(result is Ok(_))
+      })
+    },
+  )
+}
