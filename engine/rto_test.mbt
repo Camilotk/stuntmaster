@@ -28,11 +28,20 @@ test "a sample from a retransmitted transaction is ignored (Karn)" {
 }
 
 ///|
-test "a tiny RTT still gives a positive RTO, with no 1 s floor" {
+test "a tiny RTT is floored at min_rto_ms, 100 ms by default" {
+  // Samples near zero would otherwise put the RTO below the peer's own
+  // processing time and cause spurious retransmissions.
   let estimator = @engine.RtoEstimator::new()
+  estimator.record(2, retransmitted=false)
+  assert_eq(estimator.rto_ms(), 100)
+}
+
+///|
+test "with a 1 ms floor the RTO keeps 1 ms accuracy (no 1 s rounding)" {
+  let estimator = @engine.RtoEstimator::new(min_rto_ms=1)
   estimator.record(0, retransmitted=false)
   assert_eq(estimator.rto_ms(), 1)
-  let estimator = @engine.RtoEstimator::new()
+  let estimator = @engine.RtoEstimator::new(min_rto_ms=1)
   estimator.record(2, retransmitted=false)
   assert_eq(estimator.rto_ms(), 6)
 }

@@ -943,7 +943,8 @@ async test "the agent learns the RTO from round trips" {
           })
           assert_true(result is Ok(_))
         }
-        assert_true(client.rto_ms(server.local_address()) < 100)
+        // Floored at 100 ms (`@engine.default_min_rto_ms`), well under 500.
+        assert_eq(client.rto_ms(server.local_address()), 100)
       })
     },
   )

@@ -15,6 +15,8 @@ pub let default_max_challenge_retries : Int32
 
 pub let default_max_stale_nonce_retries : Int32
 
+pub let default_min_rto_ms : Int32
+
 pub let default_retransmission_policy : RetransmissionPolicy
 
 pub fn extract_alternate_server(@protocol.Message) -> Result[AlternateServer, AlternateServerError]
@@ -192,7 +194,7 @@ pub fn RtoCache::timed_out(Self, @protocol.TransportAddress, now_ms~ : Int64) ->
 pub struct RtoEstimator {
   // private fields
 }
-pub fn RtoEstimator::new(initial_rto_ms? : Int32) -> Self
+pub fn RtoEstimator::new(initial_rto_ms? : Int32, min_rto_ms? : Int32) -> Self
 pub fn RtoEstimator::record(Self, Int32, retransmitted~ : Bool) -> Unit
 pub fn RtoEstimator::rto_ms(Self) -> Int32
 pub fn RtoEstimator::timed_out(Self) -> Unit

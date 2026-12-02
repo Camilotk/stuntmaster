@@ -12,7 +12,16 @@ pub struct RtoEstimator {
   priv mut srtt : Double?
   priv mut rttvar : Double
   priv mut rto : Int32
+  priv min_rto_ms : Int32
 }
+
+///|
+/// The default floor for a computed RTO. RFC 8489 §6.2.1 drops RFC 6298's
+/// rounding up to a second, but a round trip measured on a fast path (a
+/// LAN, loopback) can be far below the time a server takes to answer under
+/// load; an RTO that small retransmits spuriously. 100 ms keeps STUN
+/// responsive on such paths without that.
+pub let default_min_rto_ms : Int32 = 100
 
 ///|
 /// RFC 8489 §6.2.1's recommended initial RTO.
@@ -25,10 +34,18 @@ pub let max_rto_ms : Int32 = 60_000
 ///|
 /// An estimator with no samples yet. `initial_rto_ms` below 500 is for
 /// the §6.2.1 exceptions (ICE's own pacing, networks of known capacity).
+/// A computed RTO never goes below `min_rto_ms` (at least 1 ms).
 pub fn RtoEstimator::new(
   initial_rto_ms~ : Int32 = default_initial_rto_ms,
+  min_rto_ms~ : Int32 = default_min_rto_ms,
 ) -> RtoEstimator {
-  { srtt: None, rttvar: 0.0, rto: clamp_rto(initial_rto_ms.to_double()), }
+  let min_rto_ms = if min_rto_ms < 1 { 1 } else { min_rto_ms }
+  {
+    srtt: None,
+    rttvar: 0.0,
+    rto: clamp_rto(initial_rto_ms.to_double(), 1),
+    min_rto_ms,
+  }
 }
 
 ///|
@@ -64,22 +81,25 @@ pub fn RtoEstimator::record(
   }
   let srtt = self.srtt.unwrap_or(sample)
   let variance = 4.0 * self.rttvar
-  self.rto = clamp_rto(srtt + (if variance > 1.0 { variance } else { 1.0 }))
+  self.rto = clamp_rto(
+    srtt + (if variance > 1.0 { variance } else { 1.0 }),
+    self.min_rto_ms,
+  )
 }
 
 ///|
 /// A transaction to the server timed out: back off by doubling the RTO
 /// (RFC 6298 §5.5), up to `max_rto_ms`.
 pub fn RtoEstimator::timed_out(self : RtoEstimator) -> Unit {
-  self.rto = clamp_rto(self.rto.to_double() * 2.0)
+  self.rto = clamp_rto(self.rto.to_double() * 2.0, 1)
 }
 
 ///|
-/// 1 ms accuracy (floored), at least 1 ms, at most `max_rto_ms`.
-fn clamp_rto(value : Double) -> Int32 {
+/// 1 ms accuracy (floored), at least `minimum`, at most `max_rto_ms`.
+fn clamp_rto(value : Double, minimum : Int32) -> Int32 {
   let floored = value.floor()
-  if floored < 1.0 {
-    1
+  if floored < minimum.to_double() {
+    minimum
   } else if floored > max_rto_ms.to_double() {
     max_rto_ms
   } else {
