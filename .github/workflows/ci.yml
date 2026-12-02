@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Keep in step with the toolchain recorded in CLAUDE.md. cli.moonbitlang.com
+  # serves builds by their MoonC version string.
+  MOONBIT_VERSION: 1.0.0-rc1+3c0520448
+
+jobs:
+  # Formatting, the dependency policy and the generated public interfaces do
+  # not depend on the backend, so they are checked once.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install MoonBit ${{ env.MOONBIT_VERSION }}
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s "$MOONBIT_VERSION"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Toolchain versions
+        run: moon version --all
+
+      - name: Fetch the package registry
+        run: moon update
+
+      - name: Dependency policy
+        run: sh .githooks/pre-commit
+
+      - name: Formatting
+        run: moon fmt --check
+
+      - name: Public interfaces are up to date
+        run: |
+          moon info
+          moon fmt
+          git diff --exit-code -- '*.mbti'
+
+  # protocol, engine, server, mux and crc-32 must stay portable to every
+  # backend; cmd/main declares `supported_targets = "+native"`, so moon skips
+  # it on the others.
+  test:
+    name: test (${{ matrix.target }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: wasm }
+          - { os: ubuntu-latest, target: wasm-gc }
+          - { os: ubuntu-latest, target: js }
+          - { os: ubuntu-latest, target: native }
+          - { os: macos-latest, target: native }
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install MoonBit ${{ env.MOONBIT_VERSION }}
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s "$MOONBIT_VERSION"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch the package registry
+        run: moon update
+
+      - name: Check
+        run: moon check --deny-warn --target ${{ matrix.target }}
+
+      - name: Test
+        run: moon test --deny-warn --target ${{ matrix.target }}
