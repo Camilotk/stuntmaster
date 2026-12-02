@@ -88,3 +88,48 @@ pub fn extract_alternate_server(
   }
   Ok(AlternateServer::{ address, addresses, domain, })
 }
+
+///|
+/// How long a server a request was sent to stays off limits as a redirect
+/// target (RFC 8489 §10: "within the last five minutes").
+pub let redirect_memory_ms : Int64 = 300_000L
+
+///|
+/// The servers one request has been sent to, so a redirect loop ends
+/// (RFC 8489 §10: "If the client has been redirected to a server to which
+/// it has already sent this request within the last five minutes, it MUST
+/// ignore the redirection and consider the transaction to have failed").
+/// Keep one per request being redirected; "server" means transport
+/// address. Pure: the caller passes the time.
+pub struct RedirectHistory {
+  priv entries : Array[(@protocol.TransportAddress, Int64)]
+}
+
+///|
+pub fn RedirectHistory::new() -> RedirectHistory {
+  { entries: [], }
+}
+
+///|
+/// The request was sent to `server` at `now_ms`.
+pub fn RedirectHistory::record(
+  self : RedirectHistory,
+  server : @protocol.TransportAddress,
+  now_ms~ : Int64,
+) -> Unit {
+  self.entries.retain(entry => entry.0 != server)
+  self.entries.push((server, now_ms))
+}
+
+///|
+/// Whether a redirect to `alternate` may be followed at `now_ms`: not if
+/// the request went to it in the last five minutes.
+pub fn RedirectHistory::may_follow(
+  self : RedirectHistory,
+  alternate : @protocol.TransportAddress,
+  now_ms~ : Int64,
+) -> Bool {
+  !self.entries
+  .iter()
+  .any(entry => entry.0 == alternate && now_ms - entry.1 <= redirect_memory_ms)
+}

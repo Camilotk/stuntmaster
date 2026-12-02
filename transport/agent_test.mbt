@@ -984,3 +984,116 @@ async test "a learned RTO makes retransmissions faster" {
     },
   )
 }
+
+///|
+fn short_term_lookup(username : String) -> Bytes? {
+  if username == "alice:bob" {
+    Some(b"secret")
+  } else {
+    None
+  }
+}
+
+///|
+/// A short-term server that redirects every request to `target`.
+fn redirecting_to(
+  target : @ref.Ref[@protocol.TransportAddress?],
+) -> async (@transport.Datagram) -> @server.ServerOutcome {
+  datagram => {
+    let config = @server.ServerConfig::new()
+    match
+      @server.admit_short_term_request(
+        datagram.data()[:],
+        config,
+        short_term_lookup,
+      ) {
+      Admitted(request) =>
+        request
+        .respond_try_alternate(datagram.source(), [target.val.unwrap()], config)
+        .unwrap()
+      Answered(outcome) => outcome
+      Indication(_) => Drop(IndicationReceived)
+    }
+  }
+}
+
+///|
+/// RFC 8489 §10: on an authenticated 300 the client "reattempts the request
+/// with the server specified in the attribute", with the same credentials.
+async test "follow_redirects retries at the alternate server" {
+  let b_address : @ref.Ref[@protocol.TransportAddress?] = @ref.Ref::Ref(None)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=datagram => {
+      @server.process_short_term_binding_request(
+        datagram.data()[:],
+        datagram.source(),
+        @server.ServerConfig::new(),
+        short_term_lookup,
+      )
+    },
+    b => {
+      b_address.val = Some(b.local_address())
+      @transport.with_udp_agent(
+        loopback_v4(),
+        on_request=redirecting_to(b_address),
+        a => {
+          @transport.with_udp_agent(loopback_v4(), client => {
+            let credential = @engine.ShortTermWithUsername(
+              "alice:bob", b"secret",
+            )
+            let plain = @async.with_timeout(TEST_DEADLINE_MS, () => {
+              client.binding(a.local_address(), credential~)
+            })
+            assert_true(plain is Err(Transaction(Failed(TryAlternate(_)))))
+            let followed = @async.with_timeout(TEST_DEADLINE_MS, () => {
+              client.binding(
+                a.local_address(),
+                credential~,
+                follow_redirects=true,
+              )
+            })
+            guard followed is Ok(binding) else {
+              fail("not followed: \{@debug.to_string(followed)}")
+            }
+            assert_eq(binding.response().source(), b.local_address())
+          })
+        },
+      )
+    },
+  )
+}
+
+///|
+/// §10: a redirect back to a server already tried in the last five minutes
+/// is ignored and the transaction fails.
+async test "follow_redirects stops a redirect loop" {
+  let a_address : @ref.Ref[@protocol.TransportAddress?] = @ref.Ref::Ref(None)
+  let b_address : @ref.Ref[@protocol.TransportAddress?] = @ref.Ref::Ref(None)
+  let hits = @ref.Ref::Ref(0)
+  let counting = (target : @ref.Ref[@protocol.TransportAddress?]) => {
+    let redirect = redirecting_to(target)
+    async fn(datagram) {
+      hits.val += 1
+      redirect(datagram)
+    }
+  }
+  @transport.with_udp_agent(loopback_v4(), on_request=counting(a_address), b => {
+    b_address.val = Some(b.local_address())
+    @transport.with_udp_agent(loopback_v4(), on_request=counting(b_address), a => {
+      a_address.val = Some(a.local_address())
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.binding(
+            a.local_address(),
+            credential=ShortTermWithUsername("alice:bob", b"secret"),
+            follow_redirects=true,
+          )
+        })
+        assert_true(result is Err(Transaction(Failed(TryAlternate(_)))))
+      })
+    })
+  })
+  // A, then B; the redirect back to A is refused.
+  assert_eq(hits.val, 2)
+}

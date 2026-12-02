@@ -132,6 +132,12 @@ pub fn UdpAgent::local_address(self : UdpAgent) -> @protocol.TransportAddress {
 ///
 /// If the caller is cancelled while waiting, the transaction is cancelled
 /// with it.
+///
+/// With `follow_redirects`, an authenticated 300 (Try Alternate) is followed
+/// to the first ALTERNATE-SERVER of this agent's address family, with the
+/// same credentials, and a redirect back to a server the request went to in
+/// the last five minutes ends it (RFC 8489 §10). Off by default: §10 makes
+/// ALTERNATE-SERVER a usage's choice.
 pub async fn UdpAgent::request(
   self : UdpAgent,
   destination : @protocol.TransportAddress,
@@ -140,9 +146,16 @@ pub async fn UdpAgent::request(
   policy? : @engine.RetransmissionPolicy,
   credential~ : @engine.CredentialConfig = NoCredential,
   fingerprint~ : Bool = false,
+  follow_redirects~ : Bool = false,
 ) -> Result[Response, TransactionFailure] {
   self.core.request(
-    destination, stun_method, attributes, policy, credential, fingerprint,
+    destination,
+    stun_method,
+    attributes,
+    policy,
+    credential,
+    fingerprint,
+    follow_redirects~,
   )
 }
 
@@ -186,8 +199,9 @@ pub async fn UdpAgent::binding(
   policy? : @engine.RetransmissionPolicy,
   credential~ : @engine.CredentialConfig = NoCredential,
   fingerprint~ : Bool = false,
+  follow_redirects~ : Bool = false,
 ) -> Result[BindingResult, BindingFailure] {
-  self.core.binding(server, policy, credential, fingerprint)
+  self.core.binding(server, policy, credential, fingerprint, follow_redirects~)
 }
 
 ///|

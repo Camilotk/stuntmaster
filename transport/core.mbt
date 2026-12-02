@@ -126,7 +126,57 @@ fn Core::new(
 }
 
 ///|
+/// Runs a transaction, following authenticated 300 (Try Alternate)
+/// redirects when `follow_redirects` (RFC 8489 §10): the request is
+/// retried, with the same credentials, at the first alternate of an address
+/// family this agent can reach — unless the request already went there in
+/// the last five minutes (`@engine.RedirectHistory`), which ends it with
+/// the 300's failure.
 async fn Core::request(
+  self : Core,
+  destination : @protocol.TransportAddress,
+  stun_method : @protocol.Method,
+  attributes : ArrayView[@protocol.AttributeFrame],
+  policy : @engine.RetransmissionPolicy?,
+  credential : @engine.CredentialConfig,
+  fingerprint : Bool,
+  follow_redirects~ : Bool = false,
+) -> Result[Response, TransactionFailure] {
+  let history = @engine.RedirectHistory::new()
+  let mut destination = destination
+  while true {
+    history.record(destination, now_ms=@async.now())
+    let outcome = self.request_once(
+      destination, stun_method, attributes, policy, credential, fingerprint,
+    )
+    guard follow_redirects &&
+      outcome is Err(Failed(TryAlternate(alternate))) &&
+      alternate
+      .addresses()
+      .iter()
+      .find_first(address => same_family(address, self.local_address))
+      is Some(next) &&
+      history.may_follow(next, now_ms=@async.now()) else {
+      return outcome
+    }
+    destination = next
+  }
+  panic()
+}
+
+///|
+fn same_family(
+  a : @protocol.TransportAddress,
+  b : @protocol.TransportAddress,
+) -> Bool {
+  match (a.ip(), b.ip()) {
+    (Ipv4(_), Ipv4(_)) | (Ipv6(_), Ipv6(_)) => true
+    _ => false
+  }
+}
+
+///|
+async fn Core::request_once(
   self : Core,
   destination : @protocol.TransportAddress,
   stun_method : @protocol.Method,
@@ -287,8 +337,18 @@ async fn Core::binding(
   policy : @engine.RetransmissionPolicy?,
   credential : @engine.CredentialConfig,
   fingerprint : Bool,
+  follow_redirects~ : Bool = false,
 ) -> Result[BindingResult, BindingFailure] {
-  match self.request(server, Binding, [], policy, credential, fingerprint) {
+  match
+    self.request(
+      server,
+      Binding,
+      [],
+      policy,
+      credential,
+      fingerprint,
+      follow_redirects~,
+    ) {
     Err(failure) => Err(Transaction(failure))
     Ok(response) => {
       let message = response.message

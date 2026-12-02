@@ -29,6 +29,8 @@ pub fn is_engine_owned_attribute(UInt32) -> Bool
 
 pub let max_rto_ms : Int32
 
+pub let redirect_memory_ms : Int64
+
 pub let reliable_transport_policy : RetransmissionPolicy
 
 pub let rto_cache_lifetime_ms : Int64
@@ -173,6 +175,13 @@ pub(all) enum ProtocolErrorReason {
   TryAlternate(AlternateServer)
   IntegrityViolation
 }
+
+pub struct RedirectHistory {
+  // private fields
+}
+pub fn RedirectHistory::may_follow(Self, @protocol.TransportAddress, now_ms~ : Int64) -> Bool
+pub fn RedirectHistory::new() -> Self
+pub fn RedirectHistory::record(Self, @protocol.TransportAddress, now_ms~ : Int64) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct RetransmissionPolicy {
