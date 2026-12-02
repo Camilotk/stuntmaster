@@ -9,8 +9,9 @@ stuntmaster is a production-grade RFC 8489 STUN stack for MoonBit, proven agains
 - `protocol` — pure RFC 8489 wire model: header/message/attribute codecs, addresses, authentication, message integrity, fingerprint. No I/O.
 - `engine` — protocol-independent STUN transaction engine (event/effect state machine: transaction tracking, correlation, retransmission, Binding flow). No I/O, no clock, no randomness.
 - `server` — pure RFC 8489 server-side request processing. `admit_request`/`admit_short_term_request`/`admit_long_term_request` classify (§6.3), check, authenticate (§9.1.3/§9.2.4) and return either the response to send or an `AdmittedRequest` that replies (`respond_success`/`respond_error`) with the request's method, signed with the key that authenticated it — the seam a TURN server builds on. `process_*_binding_request` are thin Binding wrappers over them. Nonce issuance/freshness and password lookup are injected. Same no-I/O/no-clock/no-randomness rule as `engine`; imports `protocol` only.
+- `transport` — native-only (`supported_targets = "+native"`) I/O driver on `moonbitlang/async`: `with_udp_agent` runs one UDP socket that carries client transactions (`UdpAgent::request`/`binding`, driving `engine`), a server request handler (`on_request`, e.g. `binding_responder` or a TURN server's `admit_request` handler), indications and non-STUN pass-through (`on_other`, `send_raw`). Owns the secure transaction-id source (`SecureIdPool`). The only library package that may import `moonbitlang/async`.
 - `utils/crypto/crc-32` — vendored IEEE CRC-32 used by FINGERPRINT, to avoid a third-party supply-chain dependency.
-- `cmd/main` — reserved for a future CLI entry point; currently empty.
+- `cmd/main` — reserved for a future CLI entry point; holds only an async-runtime smoke test.
 
 Toolchain audited 2026-12-02 with Moon `0.1.20261126`, MoonC `1.0.0-rc1+3c0520448`, MoonRun `0.1.20261126` (install that exact build with `curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s 1.0.0-rc1+3c0520448`; CI pins the same string). cli.moonbitlang.com drops old builds, so the previous pin, MoonC `0.10.9+6e6c44045`, can no longer be downloaded. Ensure `~/.moon/bin` is on `PATH` before invoking `moon` (`moon ide` specifically fails without it).
 
@@ -93,7 +94,7 @@ Generic decoding retains attribute values as *views* into the input buffer (no c
 
 ### `engine` package
 
-A pure event/effect state machine: `Engine::handle(event) -> Array[Effect]` is the only entry point, and nothing in the package touches a socket, a clock, or a source of randomness — a future `transport` package (not yet built) will translate `Effect`s to real I/O and real events back into `Event`s.
+A pure event/effect state machine: `Engine::handle(event) -> Array[Effect]` is the only entry point, and nothing in the package touches a socket, a clock, or a source of randomness — the `transport` package translates `Effect`s to real I/O and real events back into `Event`s.
 
 - `events.mbt` / `effects.mbt` define the vocabulary (`Event`, `Effect`, `TimerId`, `Duration`, `OutboundRequest`).
 - `transaction_map.mbt` tracks `Transaction`s by `TransactionId` using a **linear-scan `Array`, not a `HashMap`** — `protocol.TransactionId` deliberately has no public byte accessor (consistent with the encapsulation convention above), and MoonBit's orphan rule blocks `engine` from implementing `Hash` for a type it doesn't own. This is documented inline in `transaction_map.mbt`.
@@ -111,9 +112,21 @@ Implicit design invariants worth preserving when extending `engine` (none of the
 - **A transaction has a stable logical id and a rotating wire id.** RFC 8489 §5 requires a new transaction id for every new request, so a long-term challenge retry goes out under a fresh *wire* id (`Transaction::wire_transaction_id`), taken from `OutboundRequest::retry_transaction_ids` — drawn up front by `start_transaction`, since the engine owns no randomness. The *logical* id (`Transaction::transaction_id`, the first request's id) never changes: `TransactionHandle` (alias `BindingHandle`), every `Effect`, `TimerId` and `TransactionMap::find`/`remove` use it, so callers never re-correlate. Only `correlate` matches the wire id (`TransactionMap::find_by_wire_id`); a retired wire id matches nothing. `TransactionMap::insert` rejects any transaction sharing an id (logical, wire or spare) with a live one. With no spare id left, a challenge is not retried — the id is never reused. Anything decoding id-dependent fields (XOR-MAPPED-ADDRESS) must use the message header's id, not the logical one.
 - **Per-entry-point error enums** (`StartBindingError`, `AuthenticatedBindingError`, `MappedAddressError`, `CorrelationError`, ...) rather than one engine-wide error type — mirrors `protocol`'s per-concern error enums. A later stabilization pass is expected to unify these into one public error taxonomy; don't preempt that by inventing a shared error type piecemeal now.
 
+### `transport` package
+
+`UdpAgent` is the only thing that turns `Effect`s into I/O: `SendDatagram` → `sendto` (a failed send → `TransportFailed` for the transaction the batch belongs to), `ScheduleTimer`/`CancelTimer` → sleeping child tasks of the agent's task group, terminal effects → the waiting `request` caller's queue. Facts worth knowing before changing it:
+
+- **The engine never removes finished transactions; the agent does** (`resolve`, and `abandon` when a waiting caller is cancelled — `defer` in `request`). Removing a finished transaction from the map is not a mutation of a transaction, so the `Engine::handle` invariant above holds. Any new driver must do the same or leak.
+- Inbound dispatch is by header: no valid STUN header → `on_other`; request → `on_request`, whose `Respond` goes back to the datagram's original `@socket.Addr` (`Datagram.reply_to`, which keeps the IPv6 zone `TransportAddress` cannot carry); indications and responses → `Engine::handle(MessageReceived)`. `Response`/`Datagram` carry the source and local address, so ICE gets them without an engine API change.
+- `@socket.Addr` has no public IPv6 bytes: conversion goes through text (`address.mbt`, with a local RFC 4291 parser), round-trip-tested against `Addr`'s own formatter.
+- **User handlers (`on_request`/`on_indication`/`on_other`) run in their own task, never inline in the receive loop** (`run_handler`): a handler that runs a transaction on its own agent (ICE triggered check, TURN server going upstream) would otherwise deadlock waiting for a response nobody reads. Engine-bound datagrams (responses, indications) are still processed inline, in arrival order.
+- Under MoonC 1.0.0-rc1 cancellation is not an error: `catch` never sees it (`is_cancellation_error` is deprecated), so handler errors are swallowed with a plain `catch { _ => () }` and cancellation still propagates.
+- A wildcard bind reports the wildcard as `local_address` (no IP_PKTINFO in `async`); bind a specific address when the exact 5-tuple matters.
+- `moon info` writes only the canonical (wasm) backend, so native-only `transport` has no tracked `pkg.generated.mbti`; inspect `_build/native/debug/check/transport/transport.mbti` after `moon check --target native`.
+
 ### Dependencies
 
-Only pinned `moonbitlang/*` modules are allowed (enforced by `.githooks/pre-commit`). Cryptography is kept behind one narrow internal adapter: `moonbitlang/x@0.5.1` supplies SHA-1/SHA-256/MD5/HMAC to `protocol` only (`crypto_backend.mbt`); CRC-32 is vendored rather than pulled in as a dependency. `moonbitlang/async@0.22.11` (native UDP/TCP/TLS/timers) is confined to `cmd/main`, which also hosts the secure `TransactionId` source; it must never leak into `protocol`, `engine` or `server` — only into a future transport package.
+Only pinned `moonbitlang/*` modules are allowed (enforced by `.githooks/pre-commit`). Cryptography is kept behind one narrow internal adapter: `moonbitlang/x@0.5.1` supplies SHA-1/SHA-256/MD5/HMAC to `protocol` only (`crypto_backend.mbt`); CRC-32 is vendored rather than pulled in as a dependency. `moonbitlang/async@0.22.11` (native UDP/TCP/TLS/timers) is confined to `transport` (which also hosts the secure `TransactionId` source, `SecureIdPool`) and `cmd/main`; it must never leak into `protocol`, `engine` or `server`.
 
 ## Testing conventions
 

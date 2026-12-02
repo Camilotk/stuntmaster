@@ -2,7 +2,8 @@
 
 # Dependency policy (see "Dependencies" in CLAUDE.md):
 #   1. Only official moonbitlang/* modules may be imported in moon.mod.
-#   2. moonbitlang/async is confined to cmd/main; moonbitlang/x to protocol.
+#   2. moonbitlang/async is confined to transport and cmd/main;
+#      moonbitlang/x to protocol.
 
 foreign=$(grep -oE '"[^"]+@[^"]+"' moon.mod | grep -v '^"moonbitlang/')
 if [ -n "$foreign" ]; then
@@ -16,14 +17,14 @@ check_confined() {
   allowed=$2
   offenders=$(grep -rl --include=moon.pkg \
     --exclude-dir=.mooncakes --exclude-dir=_build --exclude-dir=target \
-    -e "$pattern" . | grep -v "^\./$allowed\$")
+    -e "$pattern" . | grep -vE "^\./($allowed)\$")
   if [ -n "$offenders" ]; then
     echo "pre-commit: $pattern imported outside $allowed:" >&2
     echo "$offenders" >&2
     exit 1
   fi
 }
-check_confined 'moonbitlang/async' 'cmd/main/moon.pkg'
-check_confined 'moonbitlang/x' 'protocol/moon.pkg'
+check_confined 'moonbitlang/async' 'transport/moon\.pkg|cmd/main/moon\.pkg'
+check_confined 'moonbitlang/x' 'protocol/moon\.pkg'
 
 moon check

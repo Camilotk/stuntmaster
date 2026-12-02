@@ -1,0 +1,297 @@
+///|
+/// Every test bounds its wait, so a lost datagram fails the test instead of
+/// hanging the run.
+const TEST_DEADLINE_MS : Int32 = 5000
+
+///|
+fn loopback_v4() -> @protocol.TransportAddress {
+  @protocol.TransportAddress::new(
+    Ipv4(@protocol.Ipv4Address::from_bytes(b"\x7f\x00\x00\x01").unwrap()),
+    @protocol.Port::new(0).unwrap(),
+  )
+}
+
+///|
+fn loopback_v6() -> @protocol.TransportAddress {
+  let bytes = Bytes::makei(16, i => if i == 15 { b'\x01' } else { b'\x00' })
+  @protocol.TransportAddress::new(
+    Ipv6(@protocol.Ipv6Address::from_bytes(bytes).unwrap()),
+    @protocol.Port::new(0).unwrap(),
+  )
+}
+
+///|
+/// A short policy for tests that expect a timeout: 3 sends, 20 ms apart,
+/// then 40 ms of quiet.
+fn quick_policy() -> @engine.RetransmissionPolicy {
+  @engine.RetransmissionPolicy::new(20, 2, 40)
+}
+
+///|
+async fn binding_round_trip(bind_to : @protocol.TransportAddress) -> Unit {
+  @transport.with_udp_agent(
+    bind_to,
+    on_request=@transport.binding_responder(@server.ServerConfig::new()),
+    server => {
+      @transport.with_udp_agent(bind_to, client => {
+        let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.binding(server.local_address())
+        })
+        guard result is Ok(binding) else {
+          fail("binding failed: \{@debug.to_string(result)}")
+        }
+        // Over loopback the server sees the client's own bound address.
+        assert_eq(binding.mapped_address(), client.local_address())
+        assert_eq(binding.response().source(), server.local_address())
+        assert_eq(binding.response().local_address(), client.local_address())
+      })
+    },
+  )
+}
+
+///|
+async test "Binding over IPv4 loopback reports the client's address" {
+  binding_round_trip(loopback_v4())
+}
+
+///|
+async test "Binding over IPv6 loopback reports the client's address" {
+  binding_round_trip(loopback_v6())
+}
+
+///|
+async test "query_mapped_address discovers the address in one call" {
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=@transport.binding_responder(@server.ServerConfig::new()),
+    server => {
+      let mapped = @async.with_timeout(TEST_DEADLINE_MS, () => {
+        @transport.query_mapped_address(server.local_address())
+      })
+      guard mapped is Ok(address) else {
+        fail("query failed: \{@debug.to_string(mapped)}")
+      }
+      // The ephemeral socket is bound to the wildcard address, but the
+      // server sees the loopback source it was reached from.
+      assert_eq(address.ip(), loopback_v4().ip())
+      assert_true(address.port().value() != 0)
+    },
+  )
+}
+
+///|
+async test "an unanswered request is retransmitted, then times out" {
+  let received = @ref.Ref::Ref(0)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=_ => {
+      received.val += 1
+      Drop(IndicationReceived)
+    },
+    silent => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.binding(silent.local_address(), policy=quick_policy())
+        })
+        assert_eq(result.map(_ => ()), Err(Transaction(TimedOut)))
+      })
+    },
+  )
+  // One request plus `max_retransmits` retransmissions (RFC 8489 §6.2.1).
+  assert_eq(received.val, 3)
+}
+
+///|
+async test "an error response fails the transaction with its code" {
+  let config = @server.ServerConfig::new()
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=datagram => {
+      match @server.admit_request(datagram.data()[:], config) {
+        Admitted(request) => request.respond_error(487, [], config)
+        Answered(outcome) => outcome
+        Indication(_) => Drop(IndicationReceived)
+      }
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.request(server.local_address(), Binding, [])
+        })
+        guard result is Err(Failed(ServerError(code))) else {
+          fail("expected a 487, got \{@debug.to_string(result.map(_ => ()))}")
+        }
+        assert_eq(code.code(), 487)
+      })
+    },
+  )
+}
+
+///|
+async test "long-term credentials are challenged, then accepted" {
+  let authentication = @server.LongTermAuthentication::new(
+    "example.org",
+    _ => "f//499k954d6OL34oL9FSTvy64sA",
+    (_, _) => true,
+    username => if username == "alice" { Some("secret") } else { None },
+  )
+  let config = @server.ServerConfig::new()
+  let requests = @ref.Ref::Ref(0)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=datagram => {
+      requests.val += 1
+      @server.process_long_term_binding_request(
+        datagram.data()[:],
+        datagram.source(),
+        config,
+        authentication,
+      )
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          client.binding(
+            server.local_address(),
+            credential=LongTerm("alice", "secret"),
+          )
+        })
+        guard result is Ok(binding) else {
+          fail("binding failed: \{@debug.to_string(result)}")
+        }
+        assert_eq(binding.mapped_address(), client.local_address())
+      })
+    },
+  )
+  // The unauthenticated first request, then the 401 retry.
+  assert_eq(requests.val, 2)
+}
+
+///|
+async test "non-STUN datagrams reach on_other with their source" {
+  let inbox : @async.Queue[@transport.Datagram] = @async.Queue(kind=Unbounded)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_other=datagram => inbox.put(datagram),
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        // 0x40: a TURN ChannelData-like first byte, never a STUN header.
+        client.send_raw(b"\x40\x00\x00\x02hi", server.local_address())
+        let datagram = @async.with_timeout(TEST_DEADLINE_MS, () => inbox.get())
+        assert_eq(datagram.data(), b"\x40\x00\x00\x02hi")
+        assert_eq(datagram.source(), client.local_address())
+        assert_eq(datagram.local_address(), server.local_address())
+        assert_eq(datagram.protocol(), Udp)
+      })
+    },
+  )
+}
+
+///|
+async test "indications reach on_indication after engine validation" {
+  let inbox : @async.Queue[(@protocol.Message, @transport.Datagram)] = @async.Queue(
+    kind=Unbounded,
+  )
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_indication=(message, datagram) => inbox.put((message, datagram)),
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let sent = client.indicate(server.local_address(), Binding, [])
+        assert_true(sent is Ok(_))
+        let (message, datagram) = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          inbox.get()
+        })
+        assert_eq(message.header().message_class(), Indication)
+        assert_eq(datagram.source(), client.local_address())
+      })
+    },
+  )
+}
+
+///|
+async test "a handler that raises drops one datagram, not the agent" {
+  let inbox : @async.Queue[Bytes] = @async.Queue(kind=Unbounded)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_other=datagram => {
+      if datagram.data() == b"bad" {
+        fail("handler failure")
+      }
+      inbox.put(datagram.data())
+    },
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        client.send_raw(b"bad", server.local_address())
+        client.send_raw(b"good", server.local_address())
+        let data = @async.with_timeout(TEST_DEADLINE_MS, () => inbox.get())
+        assert_eq(data, b"good")
+      })
+    },
+  )
+}
+
+///|
+async test "concurrent transactions complete independently" {
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=@transport.binding_responder(@server.ServerConfig::new()),
+    server => {
+      @transport.with_udp_agent(loopback_v4(), client => {
+        let results = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          @async.all(
+            Array::makei(20, _ => {
+              async fn() { client.binding(server.local_address()) }
+            }),
+          )
+        })
+        for result in results {
+          guard result is Ok(binding) else {
+            fail("binding failed: \{@debug.to_string(result)}")
+          }
+          assert_eq(binding.mapped_address(), client.local_address())
+        }
+      })
+    },
+  )
+}
+
+///|
+/// An ICE agent answers a check and sends a triggered check from the same
+/// handler, on the same socket. The handler must not block the receive
+/// loop, or the triggered check's response is never read.
+async test "a handler can run a transaction on its own agent" {
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=@transport.binding_responder(@server.ServerConfig::new()),
+    upstream => {
+      let triggered : @async.Queue[Bool] = @async.Queue(kind=Unbounded)
+      let agent_ref : @ref.Ref[@transport.UdpAgent?] = @ref.Ref::Ref(None)
+      @transport.with_udp_agent(
+        loopback_v4(),
+        on_request=datagram => {
+          if agent_ref.val is Some(agent) {
+            let result = agent.binding(upstream.local_address())
+            triggered.put(result is Ok(_))
+          }
+          @server.process_binding_request(
+            datagram.data()[:],
+            datagram.source(),
+            @server.ServerConfig::new(),
+          )
+        },
+        middle => {
+          agent_ref.val = Some(middle)
+          @transport.with_udp_agent(loopback_v4(), client => {
+            let result = @async.with_timeout(TEST_DEADLINE_MS, () => {
+              client.binding(middle.local_address())
+            })
+            assert_true(result is Ok(_))
+            let ok = @async.with_timeout(TEST_DEADLINE_MS, () => triggered.get())
+            assert_true(ok)
+          })
+        },
+      )
+    },
+  )
+}

@@ -1,11 +1,4 @@
 import {
-  "moonbitlang/core/ref",
-  "moonbitlang/async/fs",
-  "Camilotk/stuntmaster/protocol",
-  "Camilotk/stuntmaster/engine",
-}
-
-import {
   "moonbitlang/async",
 } for "test"
 
