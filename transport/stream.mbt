@@ -347,6 +347,8 @@ fn new_stream_connection(
     (message, _) => send(message, stream.remote_address),
     additional_known_attributes,
     software,
+    // A stream's own flow control limits it (RFC 8489 §6.2).
+    None,
   )
   StreamConnection::{
     core,

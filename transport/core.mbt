@@ -60,6 +60,13 @@ priv struct Core {
   /// The SOFTWARE attribute added to every request (RFC 8489 §6.1.2), if
   /// configured.
   software : @protocol.AttributeFrame?
+  /// At most this many transactions to one destination at a time (RFC
+  /// 8489 §6.2); `None`: no limit.
+  max_outstanding : Int32?
+  /// Transactions in progress per destination, when limited.
+  outstanding : Array[(@protocol.TransportAddress, Int32)]
+  /// Signalled whenever a transaction gives its slot back.
+  slot_freed : @async.CondVar
   /// Set once the transport is gone (a closed stream): new transactions
   /// fail at once instead of waiting for a timeout.
   mut closed : Bool
@@ -75,8 +82,12 @@ fn Core::new(
   reply : async (Bytes, Datagram) -> Unit,
   additional_known_attributes : ArrayView[UInt32]?,
   software : @protocol.WireText?,
+  max_outstanding : Int32?,
 ) -> Core {
   {
+    max_outstanding,
+    outstanding: [],
+    slot_freed: @async.CondVar::Cond(),
     // A `WireText` is already within SOFTWARE's limits, so this encodes.
     software: software.map(text => {
       @protocol.encode_text_attribute(Software(text)).unwrap()
@@ -109,6 +120,8 @@ async fn Core::request(
     return Err(Failed(TransportFailure))
   }
   let attributes = with_software(attributes, self.software)
+  self.take_slot(destination)
+  defer self.give_back_slot(destination)
   self.ids.reserve(ids_per_transaction)
   // The transport may have closed while the CSPRNG was being read.
   if self.closed {
@@ -138,6 +151,50 @@ async fn Core::request(
     Succeeded(response) => Ok(response)
     Ended(failure) => Err(failure)
   }
+}
+
+///|
+/// How many transactions to `destination` are in progress.
+fn Core::outstanding_to(
+  self : Core,
+  destination : @protocol.TransportAddress,
+) -> Int32 {
+  for entry in self.outstanding {
+    if entry.0 == destination {
+      return entry.1
+    }
+  }
+  0
+}
+
+///|
+/// Waits until a transaction to `destination` may start (RFC 8489 §6.2's
+/// outstanding limit), then counts it.
+async fn Core::take_slot(
+  self : Core,
+  destination : @protocol.TransportAddress,
+) -> Unit {
+  guard self.max_outstanding is Some(limit) else { return }
+  while self.outstanding_to(destination) >= limit {
+    self.slot_freed.wait()
+  }
+  let count = self.outstanding_to(destination)
+  self.outstanding.retain(entry => entry.0 != destination)
+  self.outstanding.push((destination, count + 1))
+}
+
+///|
+fn Core::give_back_slot(
+  self : Core,
+  destination : @protocol.TransportAddress,
+) -> Unit {
+  guard self.max_outstanding is Some(_) else { return }
+  let count = self.outstanding_to(destination)
+  self.outstanding.retain(entry => entry.0 != destination)
+  if count > 1 {
+    self.outstanding.push((destination, count - 1))
+  }
+  self.slot_freed.broadcast()
 }
 
 ///|

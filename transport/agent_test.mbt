@@ -447,3 +447,106 @@ async test "a caller's own SOFTWARE attribute is not duplicated" {
   ).unwrap()
   assert_eq(software_seen(Some(configured), [own]), [Some("own")])
 }
+
+///|
+/// A Binding responder that holds each request `delay_ms` and records the
+/// most requests it ever held at once.
+fn slow_responder(
+  delay_ms : Int32,
+  peak : @ref.Ref[Int32],
+) -> async (@transport.Datagram) -> @server.ServerOutcome {
+  let in_flight = @ref.Ref::Ref(0)
+  async fn(datagram) {
+    in_flight.val += 1
+    if in_flight.val > peak.val {
+      peak.val = in_flight.val
+    }
+    @async.sleep(delay_ms)
+    in_flight.val -= 1
+    @server.process_binding_request(
+      datagram.data()[:],
+      datagram.source(),
+      @server.ServerConfig::new(),
+    )
+  }
+}
+
+///|
+async fn peak_outstanding(max_outstanding : Int32?) -> Int32 {
+  let peak = @ref.Ref::Ref(0)
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=slow_responder(60, peak),
+    server => {
+      @transport.with_udp_agent(loopback_v4(), max_outstanding~, client => {
+        let results = @async.with_timeout(TEST_DEADLINE_MS, () => {
+          @async.all(
+            Array::makei(6, _ => {
+              async fn() { client.binding(server.local_address()) }
+            }),
+          )
+        })
+        assert_true(results.iter().all(result => result is Ok(_)))
+      })
+    },
+  )
+  peak.val
+}
+
+///|
+/// RFC 8489 §6.2: absent other limits, a client SHOULD limit itself to ten
+/// outstanding transactions to the same server.
+async test "outstanding transactions to one server are limited" {
+  assert_eq(peak_outstanding(Some(2)), 2)
+  assert_eq(peak_outstanding(None), 6)
+}
+
+///|
+async test "the outstanding limit defaults to ten" {
+  assert_eq(@transport.default_max_outstanding, 10)
+}
+
+///|
+/// The limit is per server: a transaction to one server never waits for
+/// another server's.
+async test "the outstanding limit is per destination" {
+  let a_got_request : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  let b_got_request : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
+  let respond = (datagram : @transport.Datagram) => {
+    @server.process_binding_request(
+      datagram.data()[:],
+      datagram.source(),
+      @server.ServerConfig::new(),
+    )
+  }
+  @transport.with_udp_agent(
+    loopback_v4(),
+    on_request=datagram => {
+      a_got_request.put(())
+      // A answers only once B has a request in flight too.
+      b_got_request.get()
+      respond(datagram)
+    },
+    a => {
+      @transport.with_udp_agent(
+        loopback_v4(),
+        on_request=datagram => {
+          b_got_request.put(())
+          respond(datagram)
+        },
+        b => {
+          @transport.with_udp_agent(loopback_v4(), max_outstanding=Some(1), client => {
+            let results = @async.with_timeout(TEST_DEADLINE_MS, () => {
+              @async.all([
+                async fn() { client.binding(a.local_address()) },
+                async fn() { client.binding(b.local_address()) },
+              ])
+            })
+            assert_true(results.iter().all(result => result is Ok(_)))
+          })
+        },
+      )
+    },
+  )
+  assert_true(a_got_request.try_get() is Some(_))
+}

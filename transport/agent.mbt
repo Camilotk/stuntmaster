@@ -48,6 +48,12 @@ pub struct UdpAgent {
 /// `software`, if given, is added as a SOFTWARE attribute to every request
 /// (RFC 8489 §6.1.2) that does not carry one already. It is off by default:
 /// it tells attackers what runs here (§16.1.2).
+///
+/// At most `max_outstanding` transactions to one destination run at a
+/// time (RFC 8489 §6.2: "absent other limits ... a client SHOULD limit
+/// itself to ten outstanding transactions to the same server"); later ones
+/// wait for a slot. A usage with its own pacing, such as ICE connectivity
+/// checks, passes `None`.
 pub async fn[X] with_udp_agent(
   local_address : @protocol.TransportAddress,
   f : async (UdpAgent) -> X,
@@ -57,6 +63,7 @@ pub async fn[X] with_udp_agent(
   additional_known_attributes? : ArrayView[UInt32],
   max_message_size? : Int32,
   software? : @protocol.WireText,
+  max_outstanding~ : Int32? = Some(default_max_outstanding),
 ) -> X {
   let socket = @socket.UdpServer(
     to_socket_addr(local_address),
@@ -79,6 +86,7 @@ pub async fn[X] with_udp_agent(
       },
       additional_known_attributes,
       software,
+      max_outstanding,
     )
     let agent = UdpAgent::{ core, socket, }
     group.spawn_bg(() => agent.receive_loop(), no_wait=true)
@@ -221,6 +229,11 @@ pub fn binding_responder(
     @server.process_binding_request(datagram.data[:], datagram.source, config)
   }
 }
+
+///|
+/// RFC 8489 §6.2's default limit on outstanding transactions to one
+/// server.
+pub let default_max_outstanding : Int32 = 10
 
 ///|
 /// Raised when a STUN message is over the UDP size limit (RFC 8489 §6.1)
